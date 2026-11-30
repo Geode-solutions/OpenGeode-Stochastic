@@ -156,12 +156,12 @@ namespace
             "inter-set hard-core should not make the model integrable" );
         // NOLINTEND(*-magic-numbers)
     }
-    bool is_integrable(
+    bool has_bounded_length_laws(
         const geode::SimulationContextConfig< geode::OwnerSegment2D >& config )
     {
         try
         {
-            geode::check_model_integrability( config );
+            geode::check_bounded_length_laws( config );
             return true;
         }
         catch( const geode::OpenGeodeException& )
@@ -170,9 +170,9 @@ namespace
         }
     }
 
-    /// Integrability of a simulated model: the rules of the model config and
-    /// the length laws of the sets, which the model config does not know.
-    void test_simulation_context_integrability()
+    /// A length term needs a bounded length law on its sets, which the model
+    /// config does not know.
+    void test_length_term_needs_bounded_length_law()
     {
         // NOLINTBEGIN(*-magic-numbers)
         geode::SimulationContextConfig< geode::OwnerSegment2D > config;
@@ -190,24 +190,17 @@ namespace
             geode::SegmentLengthInsideBoxFeatureConfig{ 1. };
         config.model.terms.emplace_back( length_term );
         geode::OpenGeodeStochasticStochasticException::test(
-            !is_integrable( config ),
+            !has_bounded_length_laws( config ),
             "[ModelIntegrability] length term on an unbounded length law "
             "should not be integrable" );
 
         set.sampler.length.max_value = 4.;
         geode::OpenGeodeStochasticStochasticException::test(
-            is_integrable( config ),
+            has_bounded_length_laws( config ),
             "[ModelIntegrability] length term on a bounded length law should "
             "be integrable" );
 
-        // the rules of the model config are applied too
-        config.model.terms.emplace_back(
-            pairwise_term( "attraction", { { "A", "A" } }, 2., 1. ) );
         // NOLINTEND(*-magic-numbers)
-        geode::OpenGeodeStochasticStochasticException::test(
-            !is_integrable( config ),
-            "[ModelIntegrability] attraction without hard-core should not be "
-            "integrable in a simulation context" );
     }
 } // namespace
 
@@ -224,7 +217,7 @@ int main()
         test_attractive_model_with_tiny_repulsion();
         test_attractive_model_with_hard_core();
         test_attractive_inter_set_model();
-        test_simulation_context_integrability();
+        test_length_term_needs_bounded_length_law();
 
         geode::Logger::info( "--> SUCCESS!" );
         return 0;
