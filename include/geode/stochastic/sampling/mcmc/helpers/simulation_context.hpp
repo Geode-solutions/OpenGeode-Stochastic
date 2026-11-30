@@ -25,6 +25,8 @@
 
 #include <deque>
 
+#include <absl/algorithm/container.h>
+
 #include <geode/stochastic/common.hpp>
 
 #include <geode/stochastic/spatial/object_sets.hpp>
@@ -100,11 +102,63 @@ namespace geode
         geode::ModelConfig model;
     };
 
+    namespace detail
+    {
+        /// The energy weight of a segment in a length term is its whole
+        /// length: with an unbounded length law, a parameter above 1 (the usual
+        /// one, favoring long fractures) gives a non integrable model.
+        template < typename ObjectType >
+        void check_length_terms(
+            const SimulationContextConfig< ObjectType >& config )
+        {
+            if constexpr( std::is_same_v< ObjectType, OwnerSegment2D > )
+            {
+                for( const auto& term_config : config.model.terms )
+                {
+                    const auto* term =
+                        std::get_if< SingleObjectTermConfig >( &term_config );
+                    if( term == nullptr
+                        || !std::holds_alternative<
+                            SegmentLengthInsideBoxFeatureConfig >(
+                            term->object_feature ) )
+                    {
+                        continue;
+                    }
+                    for( const auto& set : config.sets )
+                    {
+                        if( absl::c_linear_search(
+                                term->object_set_names, set.name ) )
+                        {
+                            OpenGeodeStochasticStochasticException::
+                                check_exception(
+                                    is_bounded_length_law( set.sampler.length ),
+                                    nullptr, OpenGeodeException::TYPE::data,
+                                    "[SimulationContext] Length term '",
+                                    term->term_name, "' on object set '",
+                                    set.name,
+                                    "': its length law is not bounded (no "
+                                    "max_value, or Gaussian). The energy "
+                                    "weight of a segment is its whole length, "
+                                    "so the model is not integrable for a "
+                                    "parameter above 1. Give the length law a "
+                                    "max_value." );
+                        }
+                    }
+                }
+            }
+            else
+            {
+                geode_unused( config );
+            }
+        }
+    } // namespace detail
+
     template < typename ObjectType >
     [[nodiscard]] geode::SimulationContext< ObjectType >
         build_simulation_context(
             const SimulationContextConfig< ObjectType >& config )
     {
+        detail::check_length_terms( config );
         geode::SimulationContext< ObjectType > context;
 
         // -------------------------

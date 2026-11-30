@@ -324,6 +324,70 @@ namespace
 
         geode::Logger::info( "--> SUCCESS!" );
     }
+    geode::FractureProcessBuilder length_term_builder(
+        const geode::DoubleSampler::DistributionDescription& length )
+    {
+        // NOLINTBEGIN(*-magic-numbers)
+        geode::FractureProcessBuilder fractures;
+        geode::SpatialDomainConfig< 2 > domain;
+        domain.min_point = geode::Point2D{ { 0., 0. } };
+        domain.max_point = geode::Point2D{ { 10., 10. } };
+        domain.buffer_size = 5.;
+        fractures.set_domain( domain );
+        auto& fset = fractures.add_fracture_set( "fset", 0.1 );
+        fset.sampler.length = length;
+        fset.sampler.azimuth.distribution_type =
+            geode::UniformClosed< double >::distribution_type_static();
+        fset.sampler.azimuth.min_value = 0.;
+        fset.sampler.azimuth.max_value = 180.;
+        fractures.add_intensity( "fset", 0.5 );
+        // NOLINTEND(*-magic-numbers)
+        return fractures;
+    }
+
+    /// The energy weight of a fracture in a length term is its whole length:
+    /// with an unbounded length law, a length term parameter above 1 (the
+    /// usual one, favoring long fractures) gives a non integrable model.
+    void test_length_term_needs_bounded_length_law()
+    {
+        geode::Logger::info( "TEST - LENGTH TERM NEEDS A BOUNDED LENGTH LAW" );
+        // NOLINTBEGIN(*-magic-numbers)
+        geode::DoubleSampler::DistributionDescription log_normal;
+        log_normal.distribution_type =
+            geode::TruncatedLogNormal::distribution_type_static();
+        log_normal.mean = 0.;
+        log_normal.standard_deviation = 0.5;
+        log_normal.min_value = 0.5;
+        bool rejected{ false };
+        try
+        {
+            const auto context =
+                length_term_builder( log_normal ).build_simulation_context();
+        }
+        catch( const geode::OpenGeodeException& )
+        {
+            rejected = true;
+        }
+        geode::OpenGeodeStochasticStochasticException::test( rejected,
+            "[Fractures] length term on an unbounded length law accepted" );
+
+        log_normal.max_value = 4.;
+        auto bounded =
+            length_term_builder( log_normal ).build_simulation_context();
+        // favoring long fractures: gamma > 1
+        bounded.model->set_theta( 1, 1. );
+
+        geode::DoubleSampler::DistributionDescription power_law;
+        power_law.distribution_type =
+            geode::TruncatedPowerLaw::distribution_type_static();
+        power_law.alpha = 2.;
+        power_law.min_value = 0.5;
+        power_law.max_value = 4.;
+        const auto power_law_context =
+            length_term_builder( power_law ).build_simulation_context();
+        // NOLINTEND(*-magic-numbers)
+        geode::Logger::info( "--> SUCCESS!" );
+    }
 } // namespace
 
 int main()
@@ -338,6 +402,7 @@ int main()
         test_observed_fractures();
         test_two_fracture_sets();
         test_attractive_x_node_is_rejected();
+        test_length_term_needs_bounded_length_law();
         return 0;
     }
     catch( ... )
