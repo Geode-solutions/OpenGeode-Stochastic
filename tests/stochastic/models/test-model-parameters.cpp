@@ -381,20 +381,33 @@ namespace
         const auto set_id = state.get_set_uuid( "A" );
         geode::RandomEngine engine;
         engine.set_seed( "@model-parameters-fixed-hard-core@" );
+        const auto check_valid = [&]( double delta, std::string_view move,
+                                     std::string_view when ) {
+            geode::OpenGeodeStochasticStochasticException::test(
+                !std::isnan( delta ) && delta > -INF,
+                "[ModelParameters] invalid ", move,
+                " delta with violating fixed objects ", when, ": ", delta );
+        };
         const auto check_finite_deltas = [&]( std::string_view when ) {
             geode::OpenGeodeStochasticStochasticException::test(
                 model.energy( state ) == INF,
                 "[ModelParameters] violated hard-core energy not infinite ",
                 when );
+            // NOLINTNEXTLINE(*-magic-numbers)
+            context.mh_sampler->walk( state, engine, 200 );
             const auto object = context.set_samplers[0]->sample( engine );
             const geode::ObjectRef< geode::OwnerSegment2D > object_ref{ object,
                 set_id };
-            const auto delta = model.delta_energy_add( state, object_ref );
+            check_valid(
+                model.delta_energy_add( state, object_ref ), "add", when );
+            const auto objects = free_objects( state, set_id );
             geode::OpenGeodeStochasticStochasticException::test(
-                !std::isnan( delta ) && delta > -INF,
-                "[ModelParameters] invalid delta with violating fixed "
-                "objects ",
-                when, ": ", delta );
+                !objects.empty(), "[ModelParameters] no free fracture ", when );
+            check_valid( model.delta_energy_remove( state, objects.front() ),
+                "remove", when );
+            check_valid(
+                model.delta_energy_change( state, objects.front(), object_ref ),
+                "change", when );
         };
         check_finite_deltas( "before set_parameters" );
         auto thetas = model.parameters();
@@ -407,6 +420,126 @@ namespace
         geode::OpenGeodeStochasticStochasticException::test(
             model.parameters() == thetas,
             "[ModelParameters] fracture parameters not set" );
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
+    /// Fractures with every kind of term: p20 and observation terms (all
+    /// objects scope, fixed fractures), p21, spacing hard-core on A and
+    /// X-node interaction between A and B. No fixed object violates the
+    /// hard-core.
+    geode::FractureSimulationContext fracture_context(
+        double p20, double p21, double x_node_beta )
+    {
+        // NOLINTBEGIN(*-magic-numbers)
+        geode::FractureProcessBuilder fractures;
+        geode::SpatialDomainConfig< 2 > domain;
+        domain.min_point = geode::Point2D{ { 0., 0. } };
+        domain.max_point = geode::Point2D{ { 10., 10. } };
+        domain.buffer_size = 3.;
+        fractures.set_domain( domain );
+        for( const auto& name : { "A", "B" } )
+        {
+            auto& fset = fractures.add_fracture_set(
+                name, p20, std::nullopt, geode::IntensityScope::all_objects );
+            fset.sampler.length.distribution_type =
+                geode::UniformClosed< double >::distribution_type_static();
+            fset.sampler.length.min_value = 1.;
+            fset.sampler.length.max_value = 3.;
+            fset.sampler.azimuth.distribution_type =
+                geode::UniformClosed< double >::distribution_type_static();
+            fset.sampler.azimuth.min_value = 0.;
+            fset.sampler.azimuth.max_value = 180.;
+            fset.fixed_objects = { geode::Fracture{
+                                       geode::Point2D{ { 2., 2. } },
+                                       geode::Point2D{ { 4., 2. } } },
+                geode::Fracture{ geode::Point2D{ { 2., 7. } },
+                    geode::Point2D{ { 4., 7. } } } };
+            fractures.add_intensity( name, p21 );
+        }
+        fractures.add_minimal_spacing( "A", 0.1 );
+        fractures.add_x_node_interaction( { "A", "B" }, x_node_beta );
+        // NOLINTEND(*-magic-numbers)
+        return fractures.build_simulation_context();
+    }
+
+    void test_fracture_parameters_match_rebuilt_model()
+    {
+        geode::Logger::info(
+            "TEST - FRACTURE PARAMETERS MATCH A REBUILT MODEL" );
+        // NOLINTBEGIN(*-magic-numbers)
+        auto modified = fracture_context( 0.5, 0.8, 0.5 );
+        auto rebuilt = fracture_context( 0.7, 0.6, 0.2 );
+        // round trip with observation terms and a hard-core: energy unchanged
+        const auto energy = modified.model->energy( *modified.object_sets );
+        geode::OpenGeodeStochasticStochasticException::test(
+            std::isfinite( energy ),
+            "[ModelParameters] fracture energy not finite: ", energy );
+        modified.model->set_parameters( modified.model->parameters() );
+        geode::OpenGeodeStochasticStochasticException::test(
+            modified.model->energy( *modified.object_sets ) == energy,
+            "[ModelParameters] fracture round trip changed the energy" );
+        // the parameters of the rebuilt model, observation terms included
+        modified.model->set_parameters( rebuilt.model->parameters() );
+        geode::RandomEngine engine_modified;
+        engine_modified.set_seed( "@model-parameters-fractures@" );
+        geode::RandomEngine engine_rebuilt;
+        engine_rebuilt.set_seed( "@model-parameters-fractures@" );
+        auto& state_modified = *modified.object_sets;
+        auto& state_rebuilt = *rebuilt.object_sets;
+        const auto set_modified = state_modified.get_set_uuid( "A" );
+        const auto set_rebuilt = state_rebuilt.get_set_uuid( "A" );
+        for( const auto iteration : geode::Range{ 50 } )
+        {
+            geode_unused( iteration );
+            modified.mh_sampler->walk( state_modified, engine_modified, 20 );
+            rebuilt.mh_sampler->walk( state_rebuilt, engine_rebuilt, 20 );
+            geode::OpenGeodeStochasticStochasticException::test(
+                modified.model->energy( state_modified )
+                    == rebuilt.model->energy( state_rebuilt ),
+                "[ModelParameters] fracture energy differs from the rebuilt "
+                "model" );
+            const auto object =
+                modified.set_samplers[0]->sample( engine_modified );
+            const auto other =
+                rebuilt.set_samplers[0]->sample( engine_rebuilt );
+            geode::OpenGeodeStochasticStochasticException::test(
+                object.vertices()[0] == other.vertices()[0]
+                    && object.vertices()[1] == other.vertices()[1],
+                "[ModelParameters] the two chains diverged" );
+            const geode::ObjectRef< geode::OwnerSegment2D > ref_modified{
+                object, set_modified
+            };
+            const geode::ObjectRef< geode::OwnerSegment2D > ref_rebuilt{ object,
+                set_rebuilt };
+            geode::OpenGeodeStochasticStochasticException::test(
+                modified.model->delta_energy_add( state_modified, ref_modified )
+                    == rebuilt.model->delta_energy_add(
+                        state_rebuilt, ref_rebuilt ),
+                "[ModelParameters] fracture delta add differs from the "
+                "rebuilt model" );
+            const auto objects_modified =
+                free_objects( state_modified, set_modified );
+            const auto objects_rebuilt =
+                free_objects( state_rebuilt, set_rebuilt );
+            if( objects_modified.empty() )
+            {
+                continue;
+            }
+            const auto& id_modified = objects_modified.front();
+            const auto& id_rebuilt = objects_rebuilt.front();
+            geode::OpenGeodeStochasticStochasticException::test(
+                modified.model->delta_energy_remove(
+                    state_modified, id_modified )
+                        == rebuilt.model->delta_energy_remove(
+                            state_rebuilt, id_rebuilt )
+                    && modified.model->delta_energy_change(
+                           state_modified, id_modified, ref_modified )
+                           == rebuilt.model->delta_energy_change(
+                               state_rebuilt, id_rebuilt, ref_rebuilt ),
+                "[ModelParameters] fracture delta remove or change differs "
+                "from the rebuilt model" );
+        }
+        // NOLINTEND(*-magic-numbers)
         geode::Logger::info( "--> SUCCESS!" );
     }
 } // namespace
@@ -422,6 +555,7 @@ int main()
         test_rejections();
         test_accepted();
         test_fixed_objects_violating_hard_core();
+        test_fracture_parameters_match_rebuilt_model();
         return 0;
     }
     catch( ... )

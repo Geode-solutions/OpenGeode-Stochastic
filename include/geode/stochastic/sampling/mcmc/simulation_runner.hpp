@@ -51,9 +51,9 @@ namespace geode
         {
             auto message = absl::StrCat( "SimulationConfigurator: " );
             absl::StrAppend( &message, "\n\t --> ", realizations,
-                " metropolis hasting realizations" );
+                " metropolis-hastings realizations" );
             absl::StrAppend( &message, "\n\t --> ", metropolis_hastings_steps,
-                " metropolis hasting steps" );
+                " metropolis-hastings steps" );
             absl::StrAppend(
                 &message, "\n\t --> ", burn_in_steps, " burnin steps" );
             if( printer.has_value() )
