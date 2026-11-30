@@ -88,6 +88,8 @@ namespace geode
     /// intra-set hard-core (gamma = 0) at a strictly positive distance.
     /// Without it, the Strauss model with gamma > 1 is not integrable
     /// (Baddeley, Rubak and Turner, 2015).
+    /// The rules which need the laws of the set samplers (length terms) are
+    /// checked by check_model_integrability on a SimulationContextConfig.
     opengeode_stochastic_stochastic_api void check_model_integrability(
         const ModelConfig& config );
 

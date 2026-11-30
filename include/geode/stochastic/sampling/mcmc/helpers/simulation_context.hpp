@@ -102,64 +102,63 @@ namespace geode
         geode::ModelConfig model;
     };
 
-    namespace detail
+    /*!
+     * Throws if the simulated model is not integrable. The simulated density
+     * is exp( -energy ) with respect to the laws of the set samplers, so its
+     * integrability depends on the model config and on these laws:
+     * - the rules of the model config (see check_model_integrability on
+     * ModelConfig): an attraction requires hard-cores;
+     * - a length term requires a bounded length law (a max_value, not
+     * Gaussian) on each of its sets: the energy weight of a segment is its
+     * whole length, so gamma > 1 (theta > 0), the usual value to favor long
+     * fractures, is not integrable with an unbounded law. Once checked, any
+     * parameter of the length term is integrable: the laws do not change.
+     */
+    template < typename ObjectType >
+    void check_model_integrability(
+        const SimulationContextConfig< ObjectType >& config )
     {
-        /// The energy weight of a segment in a length term is its whole
-        /// length: with an unbounded length law, gamma > 1 (theta > 0, the
-        /// usual one, favoring long fractures) gives a non integrable model.
-        template < typename ObjectType >
-        void check_length_terms(
-            const SimulationContextConfig< ObjectType >& config )
+        check_model_integrability( config.model );
+        if constexpr( std::is_same_v< ObjectType, OwnerSegment2D > )
         {
-            if constexpr( std::is_same_v< ObjectType, OwnerSegment2D > )
+            for( const auto& term_config : config.model.terms )
             {
-                for( const auto& term_config : config.model.terms )
+                const auto* term =
+                    std::get_if< SingleObjectTermConfig >( &term_config );
+                if( term == nullptr
+                    || !std::holds_alternative<
+                        SegmentLengthInsideBoxFeatureConfig >(
+                        term->object_feature ) )
                 {
-                    const auto* term =
-                        std::get_if< SingleObjectTermConfig >( &term_config );
-                    if( term == nullptr
-                        || !std::holds_alternative<
-                            SegmentLengthInsideBoxFeatureConfig >(
-                            term->object_feature ) )
+                    continue;
+                }
+                for( const auto& set : config.sets )
+                {
+                    if( absl::c_linear_search(
+                            term->object_set_names, set.name ) )
                     {
-                        continue;
-                    }
-                    for( const auto& set : config.sets )
-                    {
-                        if( absl::c_linear_search(
-                                term->object_set_names, set.name ) )
-                        {
-                            OpenGeodeStochasticStochasticException::
-                                check_exception(
-                                    is_bounded_length_law( set.sampler.length ),
-                                    nullptr, OpenGeodeException::TYPE::data,
-                                    "[SimulationContext] Length term '",
-                                    term->term_name, "' on object set '",
-                                    set.name,
-                                    "': its length law is not bounded (no "
-                                    "max_value, or Gaussian). The energy "
-                                    "weight of a segment is its whole length, "
-                                    "so the model is not integrable for a "
-                                    "parameter gamma > 1 (theta > 0). Give the "
-                                    "length law a "
-                                    "max_value." );
-                        }
+                        OpenGeodeStochasticStochasticException::check_exception(
+                            is_bounded_length_law( set.sampler.length ),
+                            nullptr, OpenGeodeException::TYPE::data,
+                            "[Model] Length term '", term->term_name,
+                            "' on object set '", set.name,
+                            "': its length law is not bounded (no max_value, "
+                            "or Gaussian). The energy weight of a segment is "
+                            "its whole length, so the model is not integrable "
+                            "for a parameter gamma > 1 (theta > 0). Give the "
+                            "length law a max_value." );
                     }
                 }
             }
-            else
-            {
-                geode_unused( config );
-            }
         }
-    } // namespace detail
+    }
 
     template < typename ObjectType >
     [[nodiscard]] geode::SimulationContext< ObjectType >
         build_simulation_context(
             const SimulationContextConfig< ObjectType >& config )
     {
-        detail::check_length_terms( config );
+        check_model_integrability( config );
         geode::SimulationContext< ObjectType > context;
 
         // -------------------------

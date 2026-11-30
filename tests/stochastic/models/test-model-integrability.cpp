@@ -22,6 +22,7 @@
  */
 
 #include <geode/stochastic/models/model.hpp>
+#include <geode/stochastic/sampling/mcmc/helpers/simulation_context.hpp>
 
 namespace
 {
@@ -155,6 +156,59 @@ namespace
             "inter-set hard-core should not make the model integrable" );
         // NOLINTEND(*-magic-numbers)
     }
+    bool is_integrable(
+        const geode::SimulationContextConfig< geode::OwnerSegment2D >& config )
+    {
+        try
+        {
+            geode::check_model_integrability( config );
+            return true;
+        }
+        catch( const geode::OpenGeodeException& )
+        {
+            return false;
+        }
+    }
+
+    /// Integrability of a simulated model: the rules of the model config and
+    /// the length laws of the sets, which the model config does not know.
+    void test_simulation_context_integrability()
+    {
+        // NOLINTBEGIN(*-magic-numbers)
+        geode::SimulationContextConfig< geode::OwnerSegment2D > config;
+        auto& set = config.add_set( "A" );
+        set.sampler.length.distribution_type =
+            geode::TruncatedLogNormal::distribution_type_static();
+        set.sampler.length.mean = 0.;
+        set.sampler.length.standard_deviation = 0.5;
+        set.sampler.length.min_value = 0.5;
+        geode::SingleObjectTermConfig length_term;
+        length_term.term_name = "A_p21";
+        length_term.object_set_names = { "A" };
+        length_term.lambda = 2.;
+        length_term.object_feature =
+            geode::SegmentLengthInsideBoxFeatureConfig{ 1. };
+        config.model.terms.emplace_back( length_term );
+        geode::OpenGeodeStochasticStochasticException::test(
+            !is_integrable( config ),
+            "[ModelIntegrability] length term on an unbounded length law "
+            "should not be integrable" );
+
+        set.sampler.length.max_value = 4.;
+        geode::OpenGeodeStochasticStochasticException::test(
+            is_integrable( config ),
+            "[ModelIntegrability] length term on a bounded length law should "
+            "be integrable" );
+
+        // the rules of the model config are applied too
+        config.model.terms.emplace_back(
+            pairwise_term( "attraction", { { "A", "A" } }, 2., 1. ) );
+        // NOLINTEND(*-magic-numbers)
+        geode::OpenGeodeStochasticStochasticException::test(
+            !is_integrable( config ),
+            "[ModelIntegrability] attraction without hard-core should not be "
+            "integrable in a simulation context" );
+    }
 } // namespace
 
 int main()
@@ -170,6 +224,7 @@ int main()
         test_attractive_model_with_tiny_repulsion();
         test_attractive_model_with_hard_core();
         test_attractive_inter_set_model();
+        test_simulation_context_integrability();
 
         geode::Logger::info( "--> SUCCESS!" );
         return 0;
