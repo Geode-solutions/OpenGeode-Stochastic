@@ -104,12 +104,12 @@ namespace geode
 
     /*!
      * Throws if a length term (SegmentLengthInsideBoxFeature) is on an object
-     * set whose length law is not bounded (no max_value, or Gaussian). The
-     * energy weight of a segment is its whole length: with an unbounded law,
-     * gamma > 1 (theta > 0), the usual value to favor long fractures, gives a
-     * non integrable model. This rule needs the laws of the set samplers,
-     * which the model config does not know (see check_model_integrability for
-     * the rules of the model config). Once checked, any parameter of the
+     * set whose length law is not bounded (no max_value, or Gaussian): rule 2
+     * of the model integrability (see model.hpp). The energy weight of a
+     * segment is its whole length: with an unbounded law, gamma > 1
+     * (theta > 0), the usual value to favor long fractures, gives a non
+     * integrable model. This rule needs the laws of the set samplers, which
+     * the model config does not know. Once checked, any parameter of the
      * length term is integrable: the laws do not change.
      */
     template < typename ObjectType >

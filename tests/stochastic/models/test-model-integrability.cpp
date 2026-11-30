@@ -44,7 +44,7 @@ namespace
     {
         try
         {
-            geode::check_model_integrability( config );
+            geode::check_attractions_have_hard_cores( config );
             return true;
         }
         catch( const geode::OpenGeodeException& )

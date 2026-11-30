@@ -107,7 +107,7 @@ namespace
 
 namespace geode
 {
-    void check_model_integrability( const ModelConfig& config )
+    void check_attractions_have_hard_cores( const ModelConfig& config )
     {
         const auto hard_cores = hard_core_sets( config );
         for( const auto& term_cfg : config.terms )

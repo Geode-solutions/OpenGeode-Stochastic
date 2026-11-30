@@ -83,14 +83,42 @@ namespace geode
         std::vector< EnergyTermConfig > terms;
     };
 
-    /// Throws if the model is not well defined (not integrable): an attractive
-    /// pairwise term (gamma > 1) requires each of its object sets to have an
-    /// intra-set hard-core (gamma = 0) at a strictly positive distance.
-    /// Without it, the Strauss model with gamma > 1 is not integrable
-    /// (Baddeley, Rubak and Turner, 2015).
-    /// The rule which needs the laws of the set samplers (length terms) is
-    /// checked by check_bounded_length_laws on a SimulationContextConfig.
-    opengeode_stochastic_stochastic_api void check_model_integrability(
+    /*!
+     * Integrability of the model.
+     * The simulated density, exp( -energy ) = exp( sum theta_i s_i ), is
+     * defined with respect to the laws of the set samplers (the reference
+     * Poisson process of independent objects). It must be integrable,
+     * otherwise the model is not defined and the Metropolis-Hastings chain
+     * diverges (Moller and Waagepetersen, 2004, Statistical Inference and
+     * Simulation for Spatial Point Processes, Chapman & Hall/CRC).
+     * A repulsive or neutral model (all theta <= 0) is always integrable: its
+     * density is bounded by that of the reference process. Each source of
+     * non integrability has its own check:
+     * 1. An attractive pairwise term (gamma > 1, theta > 0) lets the objects
+     * pile up without bound: the Strauss model with gamma > 1 is not
+     * integrable (Kelly and Ripley, 1976, A note on Strauss's model for
+     * clustering, Biometrika 63(2), 357-360; Baddeley, Rubak and Turner,
+     * 2015, Spatial Point Patterns: Methodology and Applications with R,
+     * Chapman & Hall/CRC). An intra-set hard-core at a strictly
+     * positive distance bounds the number of objects of each set in the
+     * bounded extended domain, which makes the attraction integrable:
+     * check_attractions_have_hard_cores, at construction.
+     * 2. A length term with theta > 0 weights a segment by exp( theta L / l ):
+     * integrable only if the length law is bounded (otherwise
+     * E[ exp( theta L / l ) ] may diverge, e.g. for a log-normal or a power
+     * law): check_bounded_length_laws, on a SimulationContextConfig since it
+     * needs the laws of the set samplers.
+     * 3. Model::set_thetas and set_theta check each new theta against the
+     * same rules (EnergyTerm::attraction_allowed for the rule 1; the length
+     * laws of the rule 2 do not change after construction).
+     * Single object terms only change the intensity: any finite theta keeps
+     * them integrable, given the rule 2.
+     */
+
+    /// Throws if an attractive pairwise term (gamma > 1) has an object set
+    /// without an intra-set hard-core (gamma = 0) at a strictly positive
+    /// distance (rule 1 of the model integrability above).
+    opengeode_stochastic_stochastic_api void check_attractions_have_hard_cores(
         const ModelConfig& config );
 
     namespace detail
@@ -99,7 +127,7 @@ namespace geode
         /// than 1 (theta > 0) and keep the model integrable: always for a
         /// single object term, and for a pairwise term only if all its object
         /// sets have an intra-set hard-core at a strictly positive distance
-        /// (same rule as check_model_integrability).
+        /// (same rule as check_attractions_have_hard_cores).
         [[nodiscard]] opengeode_stochastic_stochastic_api std::vector< bool >
             attraction_allowed( const ModelConfig& config );
     } // namespace detail
@@ -114,12 +142,12 @@ namespace geode
         ~Model() = default;
 
         /// Builds the terms of the config. Throws if the model is not
-        /// integrable (see check_model_integrability).
+        /// integrable (see check_attractions_have_hard_cores).
         Model( const ModelConfig& config,
             const ObjectSets< ObjectType >& object_sets,
             const SpatialDomain< ObjectType::dim >& domain )
         {
-            check_model_integrability( config );
+            check_attractions_have_hard_cores( config );
             const auto attraction = detail::attraction_allowed( config );
             for( const auto term : Indices{ config.terms } )
             {
