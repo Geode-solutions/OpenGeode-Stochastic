@@ -145,9 +145,9 @@ void test_pairwise_term_zero_gamma(
     geode::Point2D p4{ { 0.5, 0.5 } };
     geode::ObjectRef< geode::Point2D > p4_ref{ p4, set_id };
     double delta = term->delta_energy_add( pattern, p4_ref );
-    geode::OpenGeodeStochasticStochasticException::test(
-        std::isinf( delta ), "[PairwiseTerm] delta_energy_add with "
-                             "gamma<epsilon should be infinite" );
+    geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
+        "[PairwiseTerm] delta_energy_add with "
+        "gamma<epsilon should be infinite" );
 
     // --- delta_add buffer → buffer
     geode::Point2D p_buffer{ { 1.2, 1.2 } };
