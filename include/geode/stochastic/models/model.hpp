@@ -84,35 +84,17 @@ namespace geode
     };
 
     /*!
-     * Integrability of the model.
-     * The simulated density, exp( -energy ) = exp( sum theta_i s_i ), is
-     * defined with respect to the laws of the set samplers (the reference
-     * Poisson process of independent objects). It must be integrable,
-     * otherwise the model is not defined and the Metropolis-Hastings chain
-     * diverges (Moller and Waagepetersen, 2004, Statistical Inference and
-     * Simulation for Spatial Point Processes, Chapman & Hall/CRC).
-     * A repulsive or neutral model (all theta <= 0) is always integrable: its
-     * density is bounded by that of the reference process. Each source of
-     * non integrability has its own check:
-     * 1. An attractive pairwise term (gamma > 1, theta > 0) lets the objects
-     * pile up without bound: the Strauss model with gamma > 1 is not
-     * integrable (Kelly and Ripley, 1976, A note on Strauss's model for
-     * clustering, Biometrika 63(2), 357-360; Baddeley, Rubak and Turner,
-     * 2015, Spatial Point Patterns: Methodology and Applications with R,
-     * Chapman & Hall/CRC). An intra-set hard-core at a strictly
-     * positive distance bounds the number of objects of each set in the
-     * bounded extended domain, which makes the attraction integrable:
-     * check_attractions_have_hard_cores, at construction.
-     * 2. A length term with theta > 0 weights a segment by exp( theta L / l ):
-     * integrable only if the length law is bounded (otherwise
-     * E[ exp( theta L / l ) ] may diverge, e.g. for a log-normal or a power
-     * law): check_bounded_length_laws, on a SimulationContextConfig since it
-     * needs the laws of the set samplers.
-     * 3. Model::set_thetas and set_theta check each new theta against the
-     * same rules (EnergyTerm::attraction_allowed for the rule 1; the length
-     * laws of the rule 2 do not change after construction).
-     * Single object terms only change the intensity: any finite theta keeps
-     * them integrable, given the rule 2.
+     * Integrability of the model: exp( sum theta_i s_i ) must be integrable
+     * with respect to the laws of the set samplers (Moller and Waagepetersen,
+     * 2004). The statistics are non negative, so theta <= 0 is always
+     * integrable. The sources of non integrability and their checks:
+     * 1. attractive pairwise term (theta > 0) without intra-set hard-cores
+     *    (Kelly and Ripley, 1976; Baddeley, Rubak and Turner, 2015):
+     *    check_attractions_have_hard_cores;
+     * 2. length term with theta > 0 on an unbounded length law:
+     *    check_bounded_length_laws (needs the sampler laws);
+     * 3. Model::set_thetas checks each new theta against rule 1; the laws of
+     *    rule 2 do not change after construction.
      */
 
     /// Throws if an attractive pairwise term (gamma > 1) has an object set
