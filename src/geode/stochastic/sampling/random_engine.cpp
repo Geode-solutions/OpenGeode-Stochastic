@@ -264,7 +264,7 @@ namespace geode
 
             // Uniform approximation for very small concentration (nearly
             // uniform)
-            if( law.concentration < geode::GLOBAL_EPSILON )
+            if( law.concentration < geode::DIMENSIONLESS_EPSILON )
             {
                 UniformClosedOpen< double > uniform_dist;
                 uniform_dist.max_value = 2.0 * M_PI;
@@ -354,7 +354,7 @@ namespace geode
             // [xmin, xmax], written with the ratio x / xmin so that no power
             // of xmin or xmax overflows. is_valid() ensures that xmax is
             // finite when alpha <= 1.
-            if( std::fabs( law.alpha - 1.0 ) <= geode::GLOBAL_EPSILON
+            if( std::fabs( law.alpha - 1.0 ) <= geode::DIMENSIONLESS_EPSILON
                 && std::isfinite( xmax ) )
             {
                 // bounded by the finite xmax: cannot overflow
