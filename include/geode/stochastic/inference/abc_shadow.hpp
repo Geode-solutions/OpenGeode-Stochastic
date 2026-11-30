@@ -22,11 +22,20 @@
  */
 #pragma once
 
+#include <cmath>
+#include <limits>
+#include <optional>
+#include <string>
 #include <vector>
 
+#include <absl/container/flat_hash_set.h>
 #include <absl/types/span.h>
 
+#include <geode/basic/logger.hpp>
+#include <geode/basic/range.hpp>
+
 #include <geode/stochastic/common.hpp>
+#include <geode/stochastic/sampling/mcmc/helpers/simulation_context.hpp>
 
 /*!
  * ABC shadow: approximate Bayesian computation of the parameters theta of a
@@ -147,4 +156,371 @@ namespace geode
             index_t shadow_steps,
             ShadowProposal proposal,
             double step_scale );
+    /// One inferred parameter: the term, its observed statistic and,
+    /// optionally, its prior box and step.
+    struct AbcParameterConfig
+    {
+        /// name of the term in the model (e.g. "<set>_density")
+        std::string term_name;
+        /// t_obs: the statistic of the term measured on the data (see
+        /// Model::observed_statistics), non negative
+        double observed_statistic{ 0 };
+        /// lower bound of the uniform prior on theta; -infinity by default (a
+        /// flat prior on theta, log-uniform on gamma). Required if the
+        /// observed statistic is 0: the data then push theta to -infinity
+        /// (they suggest a hard-core) and only this bound regularizes.
+        std::optional< double > theta_min;
+        /// upper bound of the prior; by default the integrability bound of the
+        /// term (Model::theta_bounds), which it cannot exceed
+        std::optional< double > theta_max;
+        /// step of the shadow chain; calibrated by default (see
+        /// calibrate_deltas). Give all the deltas or none.
+        std::optional< double > delta;
+    };
+
+    /// Calibration of the steps, used when no delta is given.
+    struct DeltaCalibration
+    {
+        /// simulations at the starting theta to estimate Cov( t ); at least
+        /// 30 (with very few, the variance can be underestimated a thousand
+        /// times, and the chain made unstable)
+        index_t iterations{ 100 };
+        /// h.P aimed at (see calibrate_deltas)
+        double step_scale{ 0.2 };
+    };
+
+    struct AbcShadowConfig
+    {
+        std::vector< AbcParameterConfig > parameters;
+        /// iterations of the outer chain, one trace line each
+        index_t outer_iterations{ 0 };
+        /// m: proposals of each shadow chain
+        index_t shadow_steps{ 0 };
+        /// Metropolis-Hastings steps between two outer iterations: enough to
+        /// decorrelate t_y (see the lag 1 correlations of the trace)
+        index_t mh_steps{ 0 };
+        /// Metropolis-Hastings steps before the calibration and the chain
+        index_t burn_in_steps{ 0 };
+        ShadowProposal proposal{ ShadowProposal::one_coordinate };
+        DeltaCalibration calibration;
+    };
+
+    /// Result of run_abc_shadow, in memory.
+    struct AbcTrace
+    {
+        /// inferred terms, in the order of the configuration
+        std::vector< std::string > term_names;
+        /// theta after each outer iteration
+        std::vector< std::vector< double > > thetas;
+        /// t_y that guided each outer iteration
+        std::vector< std::vector< double > > statistics;
+        /// acceptance rate of the shadow chain of each outer iteration
+        std::vector< double > acceptance_rates;
+        /// steps used, given or calibrated: reusable for another run
+        std::vector< double > deltas;
+        /// Cov( t ) of the calibration, K x K row-major (empty without
+        /// calibration)
+        std::vector< double > statistic_covariance;
+        /// s_eff of the calibration (0 without calibration)
+        double effective_step_scale{ 0 };
+        /// lag 1 correlation of t_y during the calibration, per statistic:
+        /// above 0.5, mh_steps is too small (empty without calibration)
+        std::vector< double > statistic_lag_correlations;
+    };
+
+    namespace detail
+    {
+        struct AbcSetup
+        {
+            std::vector< index_t > terms;
+            std::vector< ShadowParameter > parameters;
+            std::vector< double > observed;
+            bool calibrate{ false };
+        };
+
+        template < typename ObjectType >
+        AbcSetup check_abc_config(
+            const SimulationContext< ObjectType >& context,
+            const AbcShadowConfig& config )
+        {
+            constexpr auto infinity = std::numeric_limits< double >::infinity();
+            OpenGeodeStochasticStochasticException::check_exception(
+                !config.parameters.empty(), nullptr,
+                OpenGeodeException::TYPE::data,
+                "[ABCShadow] There is no parameter to infer." );
+            const auto& model = *context.model;
+            const auto names = model.term_names();
+            const auto bounds = model.theta_bounds();
+            const auto thetas = model.thetas();
+            AbcSetup setup;
+            absl::flat_hash_set< index_t > seen;
+            index_t nb_deltas{ 0 };
+            for( const auto& parameter : config.parameters )
+            {
+                const auto& name = parameter.term_name;
+                index_t term{ 0 };
+                while( term < names.size() && names[term] != name )
+                {
+                    term++;
+                }
+                OpenGeodeStochasticStochasticException::check_exception(
+                    term < names.size(), nullptr,
+                    OpenGeodeException::TYPE::data,
+                    "[ABCShadow] Unknown term '", name, "'." );
+                OpenGeodeStochasticStochasticException::check_exception(
+                    seen.insert( term ).second, nullptr,
+                    OpenGeodeException::TYPE::data, "[ABCShadow] Term '", name,
+                    "' is given twice." );
+                OpenGeodeStochasticStochasticException::check_exception(
+                    !model.terms().energy_terms()[term]->is_hard_core(),
+                    nullptr, OpenGeodeException::TYPE::data,
+                    "[ABCShadow] Term '", name,
+                    "' is a hard-core: its parameter cannot be inferred." );
+                const auto observed = parameter.observed_statistic;
+                OpenGeodeStochasticStochasticException::check_exception(
+                    observed >= 0. && std::isfinite( observed ), nullptr,
+                    OpenGeodeException::TYPE::data, "[ABCShadow] Term '", name,
+                    "': the observed statistic ", observed,
+                    " is negative or not finite (the statistics are non "
+                    "negative)." );
+                const auto theta_max =
+                    parameter.theta_max.value_or( bounds[term].max );
+                OpenGeodeStochasticStochasticException::check_exception(
+                    theta_max <= bounds[term].max, nullptr,
+                    OpenGeodeException::TYPE::data, "[ABCShadow] Term '", name,
+                    "': theta_max = ", theta_max,
+                    " > 0 is an attraction that is not integrable (see "
+                    "Model::theta_bounds)." );
+                OpenGeodeStochasticStochasticException::check_exception(
+                    observed > 0.
+                        || ( parameter.theta_min
+                             && std::isfinite( *parameter.theta_min ) ),
+                    nullptr, OpenGeodeException::TYPE::data,
+                    "[ABCShadow] Term '", name,
+                    "': nothing observed (statistic 0): the data suggest a "
+                    "hard-core and push theta to -infinity; give a finite "
+                    "theta_min, the lower bound that regularizes." );
+                const auto theta_min =
+                    parameter.theta_min.value_or( -infinity );
+                OpenGeodeStochasticStochasticException::check_exception(
+                    theta_min < theta_max && theta_min < infinity
+                        && theta_max > -infinity,
+                    nullptr, OpenGeodeException::TYPE::data,
+                    "[ABCShadow] Term '", name, "': theta_min = ", theta_min,
+                    " should be below theta_max = ", theta_max, "." );
+                OpenGeodeStochasticStochasticException::check_exception(
+                    thetas[term] >= theta_min && thetas[term] <= theta_max,
+                    nullptr, OpenGeodeException::TYPE::data,
+                    "[ABCShadow] Term '", name, "': the starting theta ",
+                    thetas[term],
+                    " of the model is outside the box [theta_min = ", theta_min,
+                    ", theta_max = ", theta_max, "]." );
+                if( parameter.delta )
+                {
+                    nb_deltas++;
+                    OpenGeodeStochasticStochasticException::check_exception(
+                        *parameter.delta > 0.
+                            && std::isfinite( *parameter.delta ),
+                        nullptr, OpenGeodeException::TYPE::data,
+                        "[ABCShadow] Term '", name,
+                        "': delta = ", *parameter.delta,
+                        " should be positive and finite." );
+                }
+                setup.terms.push_back( term );
+                setup.parameters.push_back(
+                    { theta_min, theta_max, parameter.delta.value_or( 0. ) } );
+                setup.observed.push_back( observed );
+            }
+            OpenGeodeStochasticStochasticException::check_exception(
+                nb_deltas == 0 || nb_deltas == config.parameters.size(),
+                nullptr, OpenGeodeException::TYPE::data, "[ABCShadow] ",
+                nb_deltas, " deltas given for ", config.parameters.size(),
+                " parameters: give them for all the parameters or none (then "
+                "they are calibrated)." );
+            setup.calibrate = nb_deltas == 0;
+            OpenGeodeStochasticStochasticException::check_exception(
+                config.outer_iterations > 0, nullptr,
+                OpenGeodeException::TYPE::data,
+                "[ABCShadow] The number of outer iterations should be "
+                "positive." );
+            OpenGeodeStochasticStochasticException::check_exception(
+                config.shadow_steps > 0, nullptr,
+                OpenGeodeException::TYPE::data,
+                "[ABCShadow] The number of shadow steps should be positive." );
+            OpenGeodeStochasticStochasticException::check_exception(
+                config.mh_steps > 0, nullptr, OpenGeodeException::TYPE::data,
+                "[ABCShadow] The number of Metropolis-Hastings steps per outer "
+                "iteration should be positive." );
+            if( setup.calibrate )
+            {
+                constexpr index_t MIN_CALIBRATION_ITERATIONS{ 30 };
+                OpenGeodeStochasticStochasticException::check_exception(
+                    config.calibration.iterations >= MIN_CALIBRATION_ITERATIONS,
+                    nullptr, OpenGeodeException::TYPE::data,
+                    "[ABCShadow] The calibration needs at least ",
+                    MIN_CALIBRATION_ITERATIONS, " iterations, not ",
+                    config.calibration.iterations, "." );
+                OpenGeodeStochasticStochasticException::check_exception(
+                    config.calibration.step_scale > 0.
+                        && std::isfinite( config.calibration.step_scale ),
+                    nullptr, OpenGeodeException::TYPE::data,
+                    "[ABCShadow] The step scale of the calibration should be "
+                    "positive, not ",
+                    config.calibration.step_scale, "." );
+            }
+            const auto& object_sets = *context.object_sets;
+            for( const auto& set_name : object_sets.set_names() )
+            {
+                const auto nb_fixed =
+                    object_sets.get_set( object_sets.get_set_uuid( set_name ) )
+                        .nb_fixed_objects();
+                OpenGeodeStochasticStochasticException::check_exception(
+                    nb_fixed == 0, nullptr, OpenGeodeException::TYPE::data,
+                    "[ABCShadow] Object set '", set_name, "' has ", nb_fixed,
+                    " fixed objects: conditioning by fixed objects needs a "
+                    "constant observation rate (T20), not supported yet." );
+            }
+            return setup;
+        }
+
+        template < typename ObjectType >
+        std::vector< double > statistics_of_terms(
+            const SimulationContext< ObjectType >& context,
+            absl::Span< const index_t > terms )
+        {
+            const auto all =
+                context.model->observed_statistics( *context.object_sets );
+            std::vector< double > values;
+            values.reserve( terms.size() );
+            for( const auto term : terms )
+            {
+                values.push_back( all[term] );
+            }
+            return values;
+        }
+
+        /// Covariance (unbiased, row-major) and lag 1 correlations of the
+        /// statistics of successive simulations.
+        void opengeode_stochastic_stochastic_api calibration_moments(
+            const std::vector< std::vector< double > >& samples,
+            AbcTrace& trace );
+    } // namespace detail
+
+    /*!
+     * Infers the parameters of the named terms of the model of a simulation
+     * context by the ABC shadow algorithm (Stoica et al., 2017).
+     *
+     * The configuration is checked first, before any simulation (see
+     * AbcParameterConfig: the default box is the integrability domain of the
+     * term, and its prior is uniform; the starting theta is the current one
+     * of the model). Then:
+     * - burn_in_steps Metropolis-Hastings steps;
+     * - if no delta is given, calibration: calibration.iterations times
+     *   mh_steps steps at the starting theta, fixed, give Cov( t ) and the
+     *   steps (calibrate_deltas), frozen afterwards;
+     * - outer_iterations times: the model takes theta, mh_steps steps from
+     *   the current state give t_y (Model::observed_statistics, in the
+     *   domain), and a shadow chain of shadow_steps proposals moves theta
+     *   (shadow_step). One trace line per iteration.
+     * At the end the model carries the last theta of the trace and the
+     * context its last state: a second call continues the chain, and
+     * recalibrates the steps near the posterior (useful when the starting
+     * theta is far from it).
+     * The terms not inferred keep their parameters. Object sets with fixed
+     * objects are refused until the observation rate is constant (T20).
+     * @exception OpenGeodeException (data) for an invalid configuration
+     */
+    template < typename ObjectType >
+    [[nodiscard]] AbcTrace run_abc_shadow(
+        SimulationContext< ObjectType >& context,
+        const AbcShadowConfig& config,
+        RandomEngine& engine )
+    {
+        auto setup = detail::check_abc_config( context, config );
+        auto& model = *context.model;
+        auto& state = *context.object_sets;
+        const auto nb_parameters = setup.terms.size();
+        AbcTrace trace;
+        const auto names = model.term_names();
+        for( const auto term : setup.terms )
+        {
+            trace.term_names.push_back( names[term] );
+        }
+        const auto all_thetas = model.thetas();
+        std::vector< double > thetas;
+        for( const auto term : setup.terms )
+        {
+            thetas.push_back( all_thetas[term] );
+        }
+        if( config.burn_in_steps > 0 )
+        {
+            context.mh_sampler->walk( state, engine, config.burn_in_steps );
+        }
+        if( setup.calibrate )
+        {
+            std::vector< std::vector< double > > samples;
+            samples.reserve( config.calibration.iterations );
+            for( const auto iteration : Range{ config.calibration.iterations } )
+            {
+                geode_unused( iteration );
+                context.mh_sampler->walk( state, engine, config.mh_steps );
+                samples.push_back(
+                    detail::statistics_of_terms( context, setup.terms ) );
+            }
+            detail::calibration_moments( samples, trace );
+            const auto calibration = calibrate_deltas(
+                trace.statistic_covariance, config.shadow_steps,
+                config.proposal, config.calibration.step_scale );
+            trace.effective_step_scale = calibration.effective_step_scale;
+            for( const auto parameter : Range{ nb_parameters } )
+            {
+                setup.parameters[parameter].delta =
+                    calibration.deltas[parameter];
+            }
+        }
+        for( const auto& parameter : setup.parameters )
+        {
+            trace.deltas.push_back( parameter.delta );
+        }
+        trace.thetas.reserve( config.outer_iterations );
+        trace.statistics.reserve( config.outer_iterations );
+        trace.acceptance_rates.reserve( config.outer_iterations );
+        std::vector< double > differences( nb_parameters );
+        for( const auto iteration : Range{ config.outer_iterations } )
+        {
+            geode_unused( iteration );
+            for( const auto parameter : Range{ nb_parameters } )
+            {
+                model.set_theta( setup.terms[parameter], thetas[parameter] );
+            }
+            context.mh_sampler->walk( state, engine, config.mh_steps );
+            auto statistics =
+                detail::statistics_of_terms( context, setup.terms );
+            for( const auto parameter : Range{ nb_parameters } )
+            {
+                differences[parameter] =
+                    setup.observed[parameter] - statistics[parameter];
+            }
+            const auto result = shadow_step( absl::MakeSpan( thetas ),
+                differences, setup.parameters, config.proposal,
+                config.shadow_steps, engine );
+            index_t nb_accepted{ 0 };
+            index_t nb_proposed{ 0 };
+            for( const auto parameter : Range{ nb_parameters } )
+            {
+                nb_accepted += result.nb_accepted[parameter];
+                nb_proposed += result.nb_proposals[parameter];
+            }
+            trace.acceptance_rates.push_back(
+                static_cast< double >( nb_accepted )
+                / static_cast< double >( nb_proposed ) );
+            trace.thetas.push_back( thetas );
+            trace.statistics.push_back( std::move( statistics ) );
+        }
+        for( const auto parameter : Range{ nb_parameters } )
+        {
+            model.set_theta( setup.terms[parameter], thetas[parameter] );
+        }
+        return trace;
+    }
 } // namespace geode

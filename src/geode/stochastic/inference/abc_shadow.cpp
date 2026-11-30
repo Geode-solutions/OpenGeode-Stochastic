@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <geode/basic/logger.hpp>
 #include <geode/basic/range.hpp>
 
 #include <geode/stochastic/sampling/distributions.hpp>
@@ -177,4 +178,69 @@ namespace geode
         }
         return result;
     }
+    namespace detail
+    {
+        void calibration_moments(
+            const std::vector< std::vector< double > >& samples,
+            AbcTrace& trace )
+        {
+            const auto nb_samples = samples.size();
+            const auto nb_statistics = samples.front().size();
+            std::vector< double > means( nb_statistics, 0. );
+            for( const auto& sample : samples )
+            {
+                for( const auto statistic : Range{ nb_statistics } )
+                {
+                    means[statistic] += sample[statistic];
+                }
+            }
+            for( auto& mean : means )
+            {
+                mean /= static_cast< double >( nb_samples );
+            }
+            trace.statistic_covariance.assign(
+                nb_statistics * nb_statistics, 0. );
+            trace.statistic_lag_correlations.assign( nb_statistics, 0. );
+            for( const auto sample : Range{ nb_samples } )
+            {
+                for( const auto row : Range{ nb_statistics } )
+                {
+                    const auto deviation = samples[sample][row] - means[row];
+                    for( const auto column : Range{ nb_statistics } )
+                    {
+                        trace.statistic_covariance[row * nb_statistics
+                                                   + column] +=
+                            deviation
+                            * ( samples[sample][column] - means[column] );
+                    }
+                    if( sample + 1 < nb_samples )
+                    {
+                        trace.statistic_lag_correlations[row] +=
+                            deviation
+                            * ( samples[sample + 1][row] - means[row] );
+                    }
+                }
+            }
+            for( const auto row : Range{ nb_statistics } )
+            {
+                const auto squares =
+                    trace.statistic_covariance[row * nb_statistics + row];
+                auto& correlation = trace.statistic_lag_correlations[row];
+                correlation = squares > 0. ? correlation / squares : 0.;
+                // NOLINTNEXTLINE(*-magic-numbers)
+                if( correlation > 0.5 )
+                {
+                    Logger::warning( "[ABCShadow] Statistic '",
+                        trace.term_names[row], "': lag 1 correlation ",
+                        correlation,
+                        " between successive simulations: increase mh_steps "
+                        "(the shadow chain assumes decorrelated t_y)." );
+                }
+            }
+            for( auto& value : trace.statistic_covariance )
+            {
+                value /= static_cast< double >( nb_samples - 1 );
+            }
+        }
+    } // namespace detail
 } // namespace geode

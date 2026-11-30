@@ -32,3 +32,11 @@ add_geode_test(
         OpenGeode::basic
         ${PROJECT_NAME}::stochastic
 )
+
+add_geode_test(
+    SOURCE "test-abc-shadow-poisson.cpp"
+    DEPENDENCIES
+        OpenGeode::basic
+        OpenGeode::geometry
+        ${PROJECT_NAME}::stochastic
+)
