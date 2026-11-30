@@ -26,11 +26,11 @@
 #include <geode/basic/logger.hpp>
 #include <geode/basic/range.hpp>
 
+#include <geode/stochastic/models/single_object_features/single_object_feature_config.hpp>
 #include <geode/stochastic/sampling/direct/double_sampler.hpp>
 #include <geode/stochastic/sampling/direct/object_set_sampler/point_set_sampler.hpp>
 #include <geode/stochastic/sampling/direct/object_set_sampler/segment_set_sampler.hpp>
 #include <geode/stochastic/sampling/random_engine.hpp>
-#include <geode/stochastic/spatial/single_object_features/single_object_feature_config.hpp>
 
 namespace
 {
@@ -164,7 +164,7 @@ namespace geode
             absl::StrCat( set.name, "_observation" ) );
         observation.object_set_names = { set.name };
         observation.lambda = 1. - observed_ratio;
-        observation.object_feature = ObjectTouchingDomainFeatureConfig{};
+        observation.object_feature = ObjectObservableFeatureConfig{};
         config.model.terms.emplace_back( std::move( observation ) );
     }
 

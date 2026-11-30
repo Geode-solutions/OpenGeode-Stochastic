@@ -64,7 +64,7 @@ namespace
             // run simulation
             geode::SimulationConfigurator sim_config;
             sim_config.realizations = 2000;
-            sim_config.metropolis_hasting_steps = 100;
+            sim_config.metropolis_hastings_steps = 100;
             sim_config.burn_in_steps = 1000;
 
             geode::SimulationPrinterConfigurator printer_config;
@@ -120,7 +120,7 @@ namespace
 
         geode::SimulationConfigurator sim_config;
         sim_config.realizations = 2000;
-        sim_config.metropolis_hasting_steps = 100;
+        sim_config.metropolis_hastings_steps = 100;
         sim_config.burn_in_steps = 1000;
         // NOLINTEND(*-magic-numbers)
 
@@ -175,7 +175,7 @@ namespace
         // run simulation
         geode::SimulationConfigurator sim_config;
         sim_config.realizations = 2000;
-        sim_config.metropolis_hasting_steps = 100;
+        sim_config.metropolis_hastings_steps = 100;
         sim_config.burn_in_steps = 1000;
         // NOLINTEND(*-magic-numbers)
 

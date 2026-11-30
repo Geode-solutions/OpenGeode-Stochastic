@@ -98,7 +98,7 @@ namespace
         // NOLINTBEGIN(*-magic-numbers)
         geode::SimulationConfigurator sim_config;
         sim_config.realizations = 1000;
-        sim_config.metropolis_hasting_steps = 100;
+        sim_config.metropolis_hastings_steps = 100;
         sim_config.burn_in_steps = 1000;
         // NOLINTEND(*-magic-numbers)
 

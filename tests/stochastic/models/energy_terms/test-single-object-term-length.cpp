@@ -24,8 +24,8 @@
 #include <geode/stochastic/models/energy_terms/energy_term_builder.hpp>
 #include <geode/stochastic/models/energy_terms/energy_term_config.hpp>
 
+#include <geode/stochastic/models/single_object_features/single_object_feature_config.hpp>
 #include <geode/stochastic/spatial/object_sets.hpp>
-#include <geode/stochastic/spatial/single_object_features/single_object_feature_config.hpp>
 #include <geode/stochastic/spatial/spatial_domain.hpp>
 namespace
 {
@@ -88,14 +88,14 @@ namespace
                     ? neg_log_lambda * scaled_total
                     : std::numeric_limits< double >::infinity() );
 
-        // --- Total log
-        double total = term->total_log( pattern );
+        // --- Energy
+        double total = term->energy( pattern );
         geode::OpenGeodeStochasticStochasticException::test(
-            total == expected_total, "[IntensityTerm] total_log wrong" );
+            total == expected_total, "[IntensityTerm] energy wrong" );
 
         // --- Statistic
         geode::OpenGeodeStochasticStochasticException::test(
-            std::fabs( term->statistic( pattern )
+            std::fabs( term->observed_statistic( pattern )
                        - clipped_length / characteristic_length )
                 < geode::GLOBAL_EPSILON,
             "[IntensityTerm] statistic wrong" );
@@ -111,42 +111,42 @@ namespace
                     ? neg_log_lambda * ( 1.0 / characteristic_length )
                     : std::numeric_limits< double >::infinity() );
 
-        double delta = term->delta_log_add( pattern, ref_inside );
+        double delta = term->delta_energy_add( pattern, ref_inside );
         geode::OpenGeodeStochasticStochasticException::test(
             delta == expected_add,
-            "[IntensityTerm] delta_log_add inside wrong" );
+            "[IntensityTerm] delta_energy_add inside wrong" );
 
         // --- Delta add outside domain
         geode::OwnerSegment2D s_outside{ geode::Point2D{ { 0.0, -1.2 } },
             geode::Point2D{ { 1.0, -1.2 } } };
         geode::ObjectRef< geode::OwnerSegment2D > ref_out{ s_outside, set_id };
 
-        delta = term->delta_log_add( pattern, ref_out );
+        delta = term->delta_energy_add( pattern, ref_out );
         geode::OpenGeodeStochasticStochasticException::test(
             delta == expected_add,
-            "[IntensityTerm] delta_log_add outside wrong - delta ", delta );
+            "[IntensityTerm] delta_energy_add outside wrong - delta ", delta );
 
         // --- Delta remove (first segment)
         geode::ObjectId obj_id{ 0, false, set_id };
         double expected_remove =
             ( term_config.lambda > 0. ? -expected_add : 0.0 );
 
-        delta = term->delta_log_remove( pattern, obj_id );
+        delta = term->delta_energy_remove( pattern, obj_id );
         geode::OpenGeodeStochasticStochasticException::test(
             delta == expected_remove,
-            "[IntensityTerm] delta_log_remove wrong" );
+            "[IntensityTerm] delta_energy_remove wrong" );
 
         // --- Delta change: inside → outside
-        delta = term->delta_log_change( pattern, obj_id, ref_out );
+        delta = term->delta_energy_change( pattern, obj_id, ref_out );
         geode::OpenGeodeStochasticStochasticException::test( delta == 0.,
-            "[IntensityTerm] delta_log_change inside → outside wrong", delta,
+            "[IntensityTerm] delta_energy_change inside → outside wrong", delta,
             " ", expected_add, expected_remove );
 
         // --- Delta change: outside → inside
         geode::ObjectId buffer_id{ 2, false, set_id };
-        delta = term->delta_log_change( pattern, buffer_id, ref_inside );
+        delta = term->delta_energy_change( pattern, buffer_id, ref_inside );
         geode::OpenGeodeStochasticStochasticException::test( delta == 0.,
-            "[IntensityTerm] delta_log_change outside → inside wrong", delta,
+            "[IntensityTerm] delta_energy_change outside → inside wrong", delta,
             " ", expected_add );
 
         // --- Delta change: inside → inside (same length)
@@ -154,9 +154,9 @@ namespace
             geode::Point2D{ { 0.8, 0.0 } } }; // length still 1
         geode::ObjectRef< geode::OwnerSegment2D > ref_same{ s_same, set_id };
 
-        delta = term->delta_log_change( pattern, obj_id, ref_same );
+        delta = term->delta_energy_change( pattern, obj_id, ref_same );
         geode::OpenGeodeStochasticStochasticException::test( delta == 0.0,
-            "[IntensityTerm] delta_log_change inside→inside wrong" );
+            "[IntensityTerm] delta_energy_change inside→inside wrong" );
     }
 } // namespace
 int main()

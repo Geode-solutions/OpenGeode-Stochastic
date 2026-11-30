@@ -25,7 +25,7 @@
 #include <geode/stochastic/spatial/object_sets.hpp>
 
 #include <geode/stochastic/models/energy_terms/energy_term.hpp>
-#include <geode/stochastic/spatial/single_object_features/single_object_feature.hpp>
+#include <geode/stochastic/models/single_object_features/single_object_feature.hpp>
 #include <geode/stochastic/spatial/spatial_domain.hpp>
 
 namespace geode
@@ -46,20 +46,20 @@ namespace geode
         }
 
         /// Energy of the whole configuration: all the objects of the extended
-        /// domain contribute (consistent with the delta_log_* functions).
-        [[nodiscard]] double total_log(
+        /// domain contribute (consistent with the delta_* functions).
+        [[nodiscard]] double energy_statistic(
             const ObjectSets< ObjectType >& state ) const override
         {
             double sum = 0.0;
             this->for_each_object_in_sets( state, this->impacted_set_ids(),
                 [&state, &sum, this]( const ObjectId& obj_id ) {
-                    sum += feature_->evaluate(
+                    sum += feature_->energy_weight(
                         state.get_object( obj_id ), this->domain() );
                 } );
-            return this->contribution( sum );
+            return sum;
         }
 
-        [[nodiscard]] double delta_log_add(
+        [[nodiscard]] double delta_add(
             const ObjectSets< ObjectType >& /*state*/,
             const ObjectRef< ObjectType >& new_object ) const override
         {
@@ -67,11 +67,10 @@ namespace geode
             {
                 return 0.0;
             }
-            return this->contribution(
-                feature_->evaluate( new_object.object, this->domain() ) );
+            return feature_->energy_weight( new_object.object, this->domain() );
         }
 
-        [[nodiscard]] double delta_log_remove(
+        [[nodiscard]] double delta_remove(
             const ObjectSets< ObjectType >& state,
             const ObjectId& object_id ) const override
         {
@@ -79,11 +78,11 @@ namespace geode
             {
                 return 0.0;
             }
-            return this->contribution( -feature_->evaluate(
-                state.get_object( object_id ), this->domain() ) );
+            return -feature_->energy_weight(
+                state.get_object( object_id ), this->domain() );
         }
 
-        [[nodiscard]] double delta_log_change(
+        [[nodiscard]] double delta_change(
             const ObjectSets< ObjectType >& state,
             const ObjectId& old_object_id,
             const ObjectRef< ObjectType >& new_object ) const override
@@ -92,22 +91,20 @@ namespace geode
             {
                 return 0.0;
             }
-            double delta =
-                feature_->evaluate( new_object.object, this->domain() )
-                - feature_->evaluate(
-                    state.get_object( old_object_id ), this->domain() );
-            return this->contribution( delta );
+            return feature_->energy_weight( new_object.object, this->domain() )
+                   - feature_->energy_weight(
+                       state.get_object( old_object_id ), this->domain() );
         }
 
-        [[nodiscard]] double statistic(
+        [[nodiscard]] double observed_statistic(
             const ObjectSets< ObjectType >& state ) const override
         {
             double sum = 0.0;
             this->for_each_object_in_sets( state, this->impacted_set_ids(),
                 [&state, &sum, this]( const ObjectId& obj_id ) {
                     const auto& obj = state.get_object( obj_id );
-                    sum += this->feature_->evaluate_inside_domain(
-                        obj, this->domain() );
+                    sum +=
+                        this->feature_->observed_weight( obj, this->domain() );
                 } );
             return sum;
         }

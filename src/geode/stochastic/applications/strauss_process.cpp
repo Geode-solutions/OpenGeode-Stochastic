@@ -82,7 +82,7 @@ namespace geode
             absl::StrCat( name, "_density" ) );
         density.object_set_names = { std::string( name ) };
         density.lambda = lambda;
-        density.object_feature = ObjectInDomainFeatureConfig{};
+        density.object_feature = ObjectCountFeatureConfig{};
         if( expected_count )
         {
             expected_stats_.push_back( geode::TargetStatisticConfig{

@@ -25,7 +25,7 @@
 #include <geode/basic/assert.hpp>
 #include <geode/geometry/bounding_box.hpp>
 #include <geode/geometry/point.hpp>
-#include <geode/stochastic/spatial/single_object_features/single_object_feature.hpp>
+#include <geode/stochastic/models/single_object_features/single_object_feature.hpp>
 #include <geode/stochastic/spatial/spatial_domain.hpp>
 
 geode::SpatialDomain< 2 > init_domain()
@@ -81,7 +81,7 @@ void test_spatial_domain_2D()
 }
 
 void check_feature(
-    const geode::ObjectInDomainFeature< geode::OwnerSegment2D >& feature,
+    const geode::ObjectCountFeature< geode::OwnerSegment2D >& feature,
     const geode::SpatialDomain< 2 >& domain,
     const geode::OwnerSegment2D& segment,
     double expected,
@@ -91,13 +91,14 @@ void check_feature(
         segment.vertices()[0] };
     for( const auto* seg : { &segment, &reversed } )
     {
-        const auto value = feature.evaluate_inside_domain( *seg, domain );
+        const auto value = feature.observed_weight( *seg, domain );
         geode::OpenGeodeStochasticStochasticException::test( value == expected,
-            "[ObjectInDomainFeature] ", label, ": ", value, " instead of ",
+            "[ObjectCountFeature] ", label, ": ", value, " instead of ",
             expected, " (reversed: ", seg == &reversed, ")" );
         geode::OpenGeodeStochasticStochasticException::test(
-            feature.evaluate( *seg, domain ) == 1., "[ObjectInDomainFeature] ",
-            label, ": a segment should count 1 in the extended domain" );
+            feature.energy_weight( *seg, domain ) == 1.,
+            "[ObjectCountFeature] ", label,
+            ": a segment should count 1 in the extended domain" );
     }
 }
 
@@ -106,7 +107,7 @@ void check_feature(
 void test_segment_in_domain_feature()
 {
     const auto domain = init_domain();
-    const geode::ObjectInDomainFeature< geode::OwnerSegment2D > feature;
+    const geode::ObjectCountFeature< geode::OwnerSegment2D > feature;
     // NOLINTBEGIN(*-magic-numbers)
     check_feature( feature, domain,
         geode::OwnerSegment2D{

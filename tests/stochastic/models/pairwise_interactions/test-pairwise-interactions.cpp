@@ -24,7 +24,7 @@
 #include <geode/geometry/distance.hpp>
 #include <geode/geometry/point.hpp>
 
-#include <geode/stochastic/spatial/pairwise_interactions/distance_cutoff.hpp>
+#include <geode/stochastic/models/pairwise_interactions/distance_cutoff.hpp>
 namespace
 {
     void test_interaction()
@@ -35,9 +35,9 @@ namespace
         geode::Point2D p2{ { 1., 1. } }; // distance = 1.44 < 2.0
         geode::uuid id{};
 
-        double result =
-            interaction.evaluate( geode::ObjectRef< geode::Point2D >{ p1, id },
-                geode::ObjectRef< geode::Point2D >{ p2, id } );
+        double result = interaction.energy_weight(
+            geode::ObjectRef< geode::Point2D >{ p1, id },
+            geode::ObjectRef< geode::Point2D >{ p2, id } );
         geode::OpenGeodeStochasticStochasticException::test( result == 1.0,
             "[MinimalDistanceCutoff] Failed for inside cutoff case." );
     }
@@ -49,9 +49,9 @@ namespace
         geode::Point2D p2{ { 3., 0. } }; // distance = 3.0 > 2.0
         geode::uuid id{};
 
-        double result =
-            interaction.evaluate( geode::ObjectRef< geode::Point2D >{ p1, id },
-                geode::ObjectRef< geode::Point2D >{ p2, id } );
+        double result = interaction.energy_weight(
+            geode::ObjectRef< geode::Point2D >{ p1, id },
+            geode::ObjectRef< geode::Point2D >{ p2, id } );
         geode::OpenGeodeStochasticStochasticException::test( result == 0.0,
             "[MinimalDistanceCutoff] Failed for outside cutoff case." );
     }
@@ -63,9 +63,9 @@ namespace
         geode::Point2D p2{ { 2., 0. } }; // distance = 2.0 == cutoff
         geode::uuid id{};
 
-        double result =
-            interaction.evaluate( geode::ObjectRef< geode::Point2D >{ p1, id },
-                geode::ObjectRef< geode::Point2D >{ p2, id } );
+        double result = interaction.energy_weight(
+            geode::ObjectRef< geode::Point2D >{ p1, id },
+            geode::ObjectRef< geode::Point2D >{ p2, id } );
         geode::OpenGeodeStochasticStochasticException::test( result == 1.0,
             "[MinimalDistanceCutoff] Failed for exact cutoff case." );
     }

@@ -26,11 +26,11 @@
 
 namespace geode
 {
-    struct ObjectInDomainFeatureConfig
+    struct ObjectCountFeatureConfig
     {
     };
 
-    struct ObjectTouchingDomainFeatureConfig
+    struct ObjectObservableFeatureConfig
     {
     };
 
@@ -40,8 +40,8 @@ namespace geode
     };
 
     using SingleObjectFeatureConfig = std::variant< std::monostate,
-        ObjectInDomainFeatureConfig,
-        ObjectTouchingDomainFeatureConfig,
+        ObjectCountFeatureConfig,
+        ObjectObservableFeatureConfig,
         SegmentLengthInsideBoxFeatureConfig >;
 
 } // namespace geode

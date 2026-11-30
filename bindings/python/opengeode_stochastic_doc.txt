@@ -54,7 +54,7 @@ The buffer must be larger than the longest segment. The runner releases the
 GIL while it simulates:
 
     >>> configuration = stochastic.SimulationConfigurator(
-    ...     realizations=10, metropolis_hasting_steps=20, burn_in_steps=100)
+    ...     realizations=10, metropolis_hastings_steps=20, burn_in_steps=100)
     >>> tracker = runner.run(engine, configuration)
     >>> tracker.nb_realizations()
     10

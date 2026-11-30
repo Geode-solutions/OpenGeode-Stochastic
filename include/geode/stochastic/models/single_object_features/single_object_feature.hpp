@@ -36,15 +36,14 @@ namespace geode
         SingleObjectFeature() = default;
         virtual ~SingleObjectFeature() = default;
 
-        /// Contribution of the object to the energy, wherever it is in the
-        /// extended domain.
-        [[nodiscard]] virtual double evaluate( const ObjectType& obj,
+        /// Contribution of the object to the energy statistic of a term,
+        /// wherever it is in the extended domain.
+        [[nodiscard]] virtual double energy_weight( const ObjectType& obj,
             const SpatialDomain< ObjectType::dim >& domain ) const = 0;
 
-        /// Contribution of the object to the statistic, observed in the
-        /// domain.
-        [[nodiscard]] virtual double evaluate_inside_domain(
-            const ObjectType& obj,
+        /// Contribution of the object to the observed statistic of a term,
+        /// i.e. inside the domain (compared with the data).
+        [[nodiscard]] virtual double observed_weight( const ObjectType& obj,
             const SpatialDomain< ObjectType::dim >& domain ) const = 0;
     };
 
@@ -53,16 +52,16 @@ namespace geode
     /// SpatialDomainChecker::count_inside_domain. For segments, this share is
     /// counted by endpoints and does not depend on the anchor.
     template < typename ObjectType >
-    class ObjectInDomainFeature : public SingleObjectFeature< ObjectType >
+    class ObjectCountFeature : public SingleObjectFeature< ObjectType >
     {
     public:
-        [[nodiscard]] double evaluate( const ObjectType& /*obj*/,
+        [[nodiscard]] double energy_weight( const ObjectType& /*obj*/,
             const SpatialDomain< ObjectType::dim >& /*domain*/ ) const override
         {
             return 1.;
         }
 
-        [[nodiscard]] double evaluate_inside_domain( const ObjectType& obj,
+        [[nodiscard]] double observed_weight( const ObjectType& obj,
             const SpatialDomain< ObjectType::dim >& domain ) const override
         {
             return SpatialDomainChecker< ObjectType >::count_inside_domain(
@@ -75,10 +74,10 @@ namespace geode
     /// energy and for the statistic. Used to lower the density of the free
     /// objects which could have been observed (see IntensityScope).
     template < typename ObjectType >
-    class ObjectTouchingDomainFeature : public SingleObjectFeature< ObjectType >
+    class ObjectObservableFeature : public SingleObjectFeature< ObjectType >
     {
     public:
-        [[nodiscard]] double evaluate( const ObjectType& obj,
+        [[nodiscard]] double energy_weight( const ObjectType& obj,
             const SpatialDomain< ObjectType::dim >& domain ) const override
         {
             return SpatialDomainChecker< ObjectType >::touches_domain(
@@ -87,10 +86,10 @@ namespace geode
                        : 0.;
         }
 
-        [[nodiscard]] double evaluate_inside_domain( const ObjectType& obj,
+        [[nodiscard]] double observed_weight( const ObjectType& obj,
             const SpatialDomain< ObjectType::dim >& domain ) const override
         {
-            return evaluate( obj, domain );
+            return energy_weight( obj, domain );
         }
     };
 

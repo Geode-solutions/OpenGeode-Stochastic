@@ -26,7 +26,7 @@
 
 #include <geode/stochastic/applications/poisson_process.hpp>
 #include <geode/stochastic/inference/statistics_tools.hpp>
-#include <geode/stochastic/sampling/mcmc/metropolis_hasting_sampler.hpp>
+#include <geode/stochastic/sampling/mcmc/metropolis_hastings_sampler.hpp>
 #include <geode/stochastic/sampling/mcmc/simulation_runner.hpp>
 
 namespace
@@ -175,7 +175,7 @@ namespace
                 context ) };
             geode::SimulationConfigurator config;
             config.realizations = 2000;
-            config.metropolis_hasting_steps = 100;
+            config.metropolis_hastings_steps = 100;
             config.burn_in_steps = 2000;
             const auto tracker = runner.run( engine, config );
             const geode::TargetStatistics targets{ runner.model(),

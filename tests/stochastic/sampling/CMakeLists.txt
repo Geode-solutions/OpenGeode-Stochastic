@@ -82,7 +82,7 @@ add_geode_test(
 )
 
 add_geode_test(
-    SOURCE "mcmc/test-metropolis-hasting-sampler.cpp"
+    SOURCE "mcmc/test-metropolis-hastings-sampler.cpp"
     DEPENDENCIES
         OpenGeode::basic
         OpenGeode::geometry

@@ -26,7 +26,7 @@
 #include <geode/stochastic/models/energy_terms/energy_term_config.hpp>
 #include <geode/stochastic/models/energy_terms/pairwise_term.hpp>
 
-#include <geode/stochastic/spatial/pairwise_interactions/distance_cutoff.hpp>
+#include <geode/stochastic/models/pairwise_interactions/distance_cutoff.hpp>
 
 #include <geode/geometry/point.hpp>
 #include <geode/stochastic/spatial/object_sets.hpp>
@@ -64,70 +64,64 @@ void test_pairwise_term( const geode::PairwiseTermConfig& term_config,
         term_config, pattern, domain );
     auto set_id = pattern.get_set_uuid( object_set_name );
 
-    double neg_log_gamma = -std::log( term_config.gamma );
-
-    // --- total_log
-    double total = term->total_log( pattern );
+    // --- energy statistic
+    double total = term->energy_statistic( pattern );
     // all the pairs of the extended domain: p2-p3 (p1-p2 too far)
     geode::OpenGeodeStochasticStochasticException::test(
-        total == term->contribution( 1 ), "[PairwiseTerm] total_log wrong" );
+        total == 1, "[PairwiseTerm] energy statistic wrong" );
 
     // --- delta_add VOI → VOI
     geode::Point2D p4{ { 0.5, 0.5 } };
     geode::ObjectRef< geode::Point2D > p4_ref{ p4, set_id };
-    double delta = term->delta_log_add( pattern, p4_ref );
+    double delta = term->delta_add( pattern, p4_ref );
     // interacts with p1 and p2 → 2 pairs
     geode::OpenGeodeStochasticStochasticException::test(
-        delta == term->contribution( 2 ),
-        "[PairwiseTerm] delta_log_add VOI wrong" );
+        delta == 2, "[PairwiseTerm] delta_add VOI wrong" );
 
     // --- delta_add buffer → buffer (outside VOI, inside buffer)
     geode::Point2D p_buffer{ { 1.2, 1.2 } };
     geode::ObjectRef< geode::Point2D > buffer_ref{ p_buffer, set_id };
-    delta = term->delta_log_add( pattern, buffer_ref );
+    delta = term->delta_add( pattern, buffer_ref );
     // energy counts all the interactions, including buffer-buffer pairs:
     // interacts with p2 and p3 (p3 is in the buffer) → 2 pairs
     geode::OpenGeodeStochasticStochasticException::test(
-        delta == term->contribution( 2 ),
-        "[PairwiseTerm] delta_log_add buffer wrong" );
+        delta == 2, "[PairwiseTerm] delta_add buffer wrong" );
 
     // --- delta_change VOI → VOI
     geode::ObjectId obj_id{ 1, false, set_id }; // p1
-    delta = term->delta_log_change( pattern, obj_id, p4_ref );
+    delta = term->delta_change( pattern, obj_id, p4_ref );
     // p1 replaced by p4: interacts with p2 → add 1 interaction
     geode::OpenGeodeStochasticStochasticException::test(
-        delta == term->contribution( 1 ),
-        "[PairwiseTerm] delta_log_change VOI->VOI wrong" );
+        delta == 1, "[PairwiseTerm] delta_change VOI->VOI wrong" );
 
     // --- delta_change buffer → VOI
     geode::ObjectId old_buffer{ 0, false, set_id }; // p3
-    delta = term->delta_log_change( pattern, old_buffer, p4_ref );
+    delta = term->delta_change( pattern, old_buffer, p4_ref );
     // old buffer interactions removed (-p3 pairs (-1)), new VOI interactions
     // added
     // (+p4 pairs (+2)) net change = 1
-    double expected_delta = term->contribution( 1 ); // adjust based on count
+    double expected_delta = 1; // adjust based on count
     geode::OpenGeodeStochasticStochasticException::test(
         delta == expected_delta,
-        "[PairwiseTerm] delta_log_change buffer->VOI wrong" );
+        "[PairwiseTerm] delta_change buffer->VOI wrong" );
 
     // --- delta_change VOI → buffer
-    delta = term->delta_log_change( pattern, obj_id, buffer_ref );
+    delta = term->delta_change( pattern, obj_id, buffer_ref );
     // p1 → buffer: p1 old interactions = 0
     // p_buffer interactions with p2 and p3 (buffer-buffer pair) = +2
-    expected_delta = term->contribution( 2 );
+    expected_delta = 2;
     geode::OpenGeodeStochasticStochasticException::test(
         delta == expected_delta,
-        "[PairwiseTerm] delta_log_change VOI->buffer wrong" );
+        "[PairwiseTerm] delta_change VOI->buffer wrong" );
 
     // --- delta_remove VOI
-    delta = term->delta_log_remove( pattern, obj_id );
+    delta = term->delta_remove( pattern, obj_id );
     // p1 removed: no interaction with p2 removed
     geode::OpenGeodeStochasticStochasticException::test(
-        delta == term->contribution( 0 ),
-        "[PairwiseTerm] delta_log_remove VOI wrong" );
+        delta == 0, "[PairwiseTerm] delta_remove VOI wrong" );
 
     // --- statistic (interactions located in the VOI)
-    double stat = term->statistic( pattern );
+    double stat = term->observed_statistic( pattern );
     // p2-p3 interaction located at (1.1, 1.1), outside the VOI → 0
     geode::OpenGeodeStochasticStochasticException::test(
         stat == 0., "[PairwiseTerm] statistic wrong" );
@@ -142,56 +136,57 @@ void test_pairwise_term_zero_gamma(
         term_config, pattern, domain );
     auto set_id = pattern.get_set_uuid( object_set_name );
 
-    // --- total_log
-    double total = term->total_log( pattern );
+    // --- energy
+    double total = term->energy( pattern );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( total ),
-        "[PairwiseTerm] total_log with gamma<epsilon should be infinite" );
+        "[PairwiseTerm] energy with gamma<epsilon should be infinite" );
 
     // --- delta_add VOI → VOI
     geode::Point2D p4{ { 0.5, 0.5 } };
     geode::ObjectRef< geode::Point2D > p4_ref{ p4, set_id };
-    double delta = term->delta_log_add( pattern, p4_ref );
+    double delta = term->delta_energy_add( pattern, p4_ref );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
-        "[PairwiseTerm] delta_log_add with gamma<epsilon should be infinite" );
+        "[PairwiseTerm] delta_energy_add with "
+        "gamma<epsilon should be infinite" );
 
     // --- delta_add buffer → buffer
     geode::Point2D p_buffer{ { 1.2, 1.2 } };
     geode::ObjectRef< geode::Point2D > buffer_ref{ p_buffer, set_id };
-    delta = term->delta_log_add( pattern, buffer_ref );
+    delta = term->delta_energy_add( pattern, buffer_ref );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
-        "[PairwiseTerm] delta_log_add buffer with "
+        "[PairwiseTerm] delta_energy_add buffer with "
         "gamma<epsilon should be infinite" );
 
     // --- delta_change VOI → VOI
     geode::ObjectId obj_id{ 1, false, set_id };
-    delta = term->delta_log_change( pattern, obj_id, p4_ref );
+    delta = term->delta_energy_change( pattern, obj_id, p4_ref );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
-        "[PairwiseTerm] delta_log_change VOI->VOI with "
+        "[PairwiseTerm] delta_energy_change VOI->VOI with "
         "gamma<epsilon should be infinite" );
 
     // --- delta_change buffer → VOI
     geode::ObjectId old_buffer{ 0, false, set_id };
-    delta = term->delta_log_change( pattern, old_buffer, p4_ref );
+    delta = term->delta_energy_change( pattern, old_buffer, p4_ref );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
-        "[PairwiseTerm] delta_log_change buffer->VOI with "
+        "[PairwiseTerm] delta_energy_change buffer->VOI with "
         "gamma<epsilon should be infinite, but is ",
         delta );
 
     // --- delta_change VOI → buffer
-    delta = term->delta_log_change( pattern, obj_id, buffer_ref );
+    delta = term->delta_energy_change( pattern, obj_id, buffer_ref );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
-        "[PairwiseTerm] delta_log_change VOI->buffer with "
+        "[PairwiseTerm] delta_energy_change VOI->buffer with "
         "gamma<epsilon should be infinite, but is ",
         delta );
 
     // --- delta_remove VOI
-    delta = term->delta_log_remove( pattern, obj_id );
+    delta = term->delta_energy_remove( pattern, obj_id );
     geode::OpenGeodeStochasticStochasticException::test( delta == 0,
-        "[PairwiseTerm] delta_log_remove VOI with "
+        "[PairwiseTerm] delta_energy_remove VOI with "
         "gamma<epsilon should be infinite" );
 
     // --- statistic (interactions located in the VOI)
-    double stat = term->statistic( pattern );
+    double stat = term->observed_statistic( pattern );
     // p2-p3 interaction located at (1.1, 1.1), outside the VOI → 0
     geode::OpenGeodeStochasticStochasticException::test(
         stat == 0., "[PairwiseTerm] statistic wrong" );
@@ -214,7 +209,7 @@ double x_node_statistic( const std::vector< geode::OwnerSegment2D >& segments )
     const auto domain = init_domain();
     auto term = geode::build_energy_term< geode::OwnerSegment2D >(
         config, pattern, domain );
-    return term->statistic( pattern );
+    return term->observed_statistic( pattern );
 }
 
 void test_segment_intersection_statistic()
@@ -266,29 +261,30 @@ void test_free_fixed_pairs()
         geode::build_energy_term< geode::Point2D >( config, pattern, domain );
 
     geode::OpenGeodeStochasticStochasticException::test(
-        term->total_log( pattern ) == term->contribution( 1 ),
-        "[PairwiseTerm] free-fixed pair should be counted once in total_log" );
+        term->energy_statistic( pattern ) == 1,
+        "[PairwiseTerm] free-fixed pair should be counted once in the energy "
+        "statistic" );
     geode::OpenGeodeStochasticStochasticException::test(
-        term->statistic( pattern ) == 1.,
+        term->observed_statistic( pattern ) == 1.,
         "[PairwiseTerm] free-fixed pair should be counted once in statistic" );
     geode::OpenGeodeStochasticStochasticException::test(
-        term->delta_log_remove( pattern, free_id ) == term->contribution( -1 ),
+        term->delta_remove( pattern, free_id ) == -1,
         "[PairwiseTerm] removing the free object should remove the pair" );
 
     // a new object interacts with both the fixed and the free objects
     geode::Point2D new_point{ { 0.4, 0.6 } };
     geode::OpenGeodeStochasticStochasticException::test(
-        term->delta_log_add(
+        term->delta_add(
             pattern, geode::ObjectRef< geode::Point2D >{ new_point, set_id } )
-            == term->contribution( 2 ),
+            == 2,
         "[PairwiseTerm] new object should interact with free and fixed ones" );
 
     // the free object moved out of reach of the fixed one
     geode::Point2D far_point{ { 1.4, 1.4 } };
     geode::OpenGeodeStochasticStochasticException::test(
-        term->delta_log_change( pattern, free_id,
+        term->delta_change( pattern, free_id,
             geode::ObjectRef< geode::Point2D >{ far_point, set_id } )
-            == term->contribution( -1 ),
+            == -1,
         "[PairwiseTerm] moving the free object away should remove the pair" );
 }
 

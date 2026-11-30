@@ -23,20 +23,27 @@
  */
 #pragma once
 
-#include <geode/stochastic/spatial/single_object_features/single_object_feature.hpp>
+#include <geode/stochastic/models/single_object_features/single_object_feature.hpp>
 
 namespace geode
 {
+    /*!
+     * Length of the segments divided by a characteristic length: the whole
+     * length for the energy, the length inside the domain for the observed
+     * statistic.
+     * Known limit: the energy weight is not bounded when the length law is not
+     * (no max_value). A term parameter gamma > 1 (theta > 0) then gives a non
+     * integrable model; it is not refused yet.
+     */
     class opengeode_stochastic_stochastic_api SegmentLengthInsideBoxFeature
         : public SingleObjectFeature< OwnerSegment2D >
     {
     public:
         explicit SegmentLengthInsideBoxFeature( double characteristic_length );
 
-        [[nodiscard]] double evaluate( const OwnerSegment2D& segment,
+        [[nodiscard]] double energy_weight( const OwnerSegment2D& segment,
             const SpatialDomain< 2 >& domain ) const override;
-        [[nodiscard]] double evaluate_inside_domain(
-            const OwnerSegment2D& segment,
+        [[nodiscard]] double observed_weight( const OwnerSegment2D& segment,
             const SpatialDomain< 2 >& domain ) const override;
 
     private:

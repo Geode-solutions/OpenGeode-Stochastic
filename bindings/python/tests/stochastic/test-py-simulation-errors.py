@@ -174,7 +174,7 @@ def test_validation():
     engine.set_seed(3)
     builder, _ = small_builder()
     runner = builder.build_simulation_runner()
-    config = stochastic.SimulationConfigurator(realizations=10, metropolis_hasting_steps=20, burn_in_steps=50)
+    config = stochastic.SimulationConfigurator(realizations=10, metropolis_hastings_steps=20, burn_in_steps=50)
     tracker = runner.run(engine, config)
     check(tracker.nb_realizations() == 10, "Wrong count: %d" % tracker.nb_realizations())
     # the expected value is far from the mean: result error

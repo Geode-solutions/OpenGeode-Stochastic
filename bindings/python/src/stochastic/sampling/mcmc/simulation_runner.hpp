@@ -45,19 +45,19 @@ namespace geode
         config.def(
             pybind11::init(
                 []( std::optional< index_t > realizations,
-                    std::optional< index_t > metropolis_hasting_steps,
+                    std::optional< index_t > metropolis_hastings_steps,
                     std::optional< index_t > burn_in_steps,
                     std::optional< SimulationPrinterConfigurator > printer ) {
                     SimulationConfigurator config;
                     detail::set_if_given( config.realizations, realizations );
-                    detail::set_if_given( config.metropolis_hasting_steps,
-                        metropolis_hasting_steps );
+                    detail::set_if_given( config.metropolis_hastings_steps,
+                        metropolis_hastings_steps );
                     detail::set_if_given( config.burn_in_steps, burn_in_steps );
                     config.printer = std::move( printer );
                     return config;
                 } ),
             pybind11::kw_only(), pybind11::arg( "realizations" ) = std::nullopt,
-            pybind11::arg( "metropolis_hasting_steps" ) = std::nullopt,
+            pybind11::arg( "metropolis_hastings_steps" ) = std::nullopt,
             pybind11::arg( "burn_in_steps" ) = std::nullopt,
             pybind11::arg( "printer" ) = std::nullopt,
             "Create a configuration (defaults: 1000 realizations, 1000 "
@@ -66,8 +66,8 @@ namespace geode
         def_readwrite_named( config, "realizations",
             &SimulationConfigurator::realizations,
             "Number of realizations to generate." );
-        def_readwrite_named( config, "metropolis_hasting_steps",
-            &SimulationConfigurator::metropolis_hasting_steps,
+        def_readwrite_named( config, "metropolis_hastings_steps",
+            &SimulationConfigurator::metropolis_hastings_steps,
             "Number of Metropolis-Hastings steps before each realization." );
         def_readwrite_named( config, "burn_in_steps",
             &SimulationConfigurator::burn_in_steps,
@@ -83,8 +83,8 @@ namespace geode
             .def( "__repr__", []( const SimulationConfigurator& self ) {
                 return python_call_repr( "SimulationConfigurator",
                     { "realizations=" + python_repr( self.realizations ),
-                        "metropolis_hasting_steps="
-                            + python_repr( self.metropolis_hasting_steps ),
+                        "metropolis_hastings_steps="
+                            + python_repr( self.metropolis_hastings_steps ),
                         "burn_in_steps=" + python_repr( self.burn_in_steps ),
                         "printer=" + python_repr( self.printer ) } );
             } );

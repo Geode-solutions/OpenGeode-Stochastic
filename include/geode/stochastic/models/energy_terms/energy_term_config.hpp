@@ -26,8 +26,8 @@
 #include <variant>
 #include <vector>
 
-#include <geode/stochastic/spatial/pairwise_interactions/pairwise_interactions_config.hpp>
-#include <geode/stochastic/spatial/single_object_features/single_object_feature_config.hpp>
+#include <geode/stochastic/models/pairwise_interactions/pairwise_interactions_config.hpp>
+#include <geode/stochastic/models/single_object_features/single_object_feature_config.hpp>
 
 namespace geode
 {

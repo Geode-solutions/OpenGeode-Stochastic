@@ -21,8 +21,8 @@
  *
  */
 
-#include <geode/stochastic/spatial/pairwise_interactions/distance_cutoff.hpp>
-#include <geode/stochastic/spatial/pairwise_interactions/pairwise_interactions.hpp>
+#include <geode/stochastic/models/pairwise_interactions/distance_cutoff.hpp>
+#include <geode/stochastic/models/pairwise_interactions/pairwise_interactions.hpp>
 
 #include <geode/geometry/basic_objects/segment.hpp>
 #include <geode/geometry/distance.hpp>
@@ -112,7 +112,7 @@ namespace geode
     }
 
     template < typename Type >
-    double CenterEuclideanDistanceCutoff< Type >::compute(
+    double CenterEuclideanDistanceCutoff< Type >::energy_weight(
         const ObjectRef< Type >& object_a,
         const ObjectRef< Type >& object_b ) const
     {
@@ -153,7 +153,7 @@ namespace geode
     }
 
     template < typename Type >
-    double MinimalDistanceCutoff< Type >::compute(
+    double MinimalDistanceCutoff< Type >::energy_weight(
         const ObjectRef< Type >& object_a,
         const ObjectRef< Type >& object_b ) const
     {

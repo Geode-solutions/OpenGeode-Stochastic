@@ -40,7 +40,7 @@
 
 #include <geode/stochastic/sampling/mcmc/proposal/classical_proposals.hpp>
 
-#include <geode/stochastic/sampling/mcmc/metropolis_hasting_sampler.hpp>
+#include <geode/stochastic/sampling/mcmc/metropolis_hastings_sampler.hpp>
 #include <geode/stochastic/sampling/mcmc/proposal/object_set_dynamic_config.hpp>
 
 namespace geode
