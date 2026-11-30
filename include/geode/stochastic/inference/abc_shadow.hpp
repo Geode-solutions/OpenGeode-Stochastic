@@ -44,11 +44,15 @@
  *
  * The outer chain simulates a pattern y at the current theta, computes its
  * statistics t_y, and moves theta by a shadow chain: a Metropolis chain on
- * theta whose acceptance ratio
- *     f( x_obs | theta' ) f( y | theta ) / ( f( x_obs | theta ) f( y | theta' )
- * ) = exp( < theta' - theta, t_obs - t_y > ) needs no normalizing constant. The
- * shadow chain only approximates the ideal chain: see calibrate_deltas for the
- * choice of its step.
+ * theta whose acceptance ratio, the ratio of the likelihoods of the data and
+ * of y, is exp( < theta' - theta, t_obs - t_y > ) and needs no normalizing
+ * constant. The shadow chain only approximates the ideal chain: see
+ * calibrate_deltas for the choice of its step.
+ *
+ * Stoica RS, Philippe A, Gregori P, Mateu J (2017) ABC Shadow algorithm: a
+ * tool for statistical analysis of spatial patterns. Statistics and Computing
+ * 27:1225-1238. https://doi.org/10.1007/s11222-016-9682-x
+ * See docs/statistics.md for the statistics and the tuning.
  */
 
 namespace geode
