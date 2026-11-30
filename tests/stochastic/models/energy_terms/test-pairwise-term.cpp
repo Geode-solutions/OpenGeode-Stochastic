@@ -310,7 +310,7 @@ int main()
 
         test_pairwise_term( pw_interaction_cfg, pattern, domain );
 
-        pw_interaction_cfg.gamma = geode::GLOBAL_EPSILON;
+        pw_interaction_cfg.gamma = 1e-6;
         test_pairwise_term( pw_interaction_cfg, pattern, domain );
         pw_interaction_cfg.gamma = 2.0;
         test_pairwise_term( pw_interaction_cfg, pattern, domain );

@@ -23,6 +23,8 @@
 
 #include <geode/stochastic/sampling/direct/object_set_sampler/segment_set_sampler.hpp>
 
+#include <cmath>
+
 #include <geode/geometry/angle.hpp>
 #include <geode/geometry/basic_objects/segment.hpp>
 #include <geode/geometry/basic_objects/sphere.hpp>
@@ -73,6 +75,7 @@ namespace geode
         const DoubleSampler::DistributionDescription& length )
     {
         return length.max_value.has_value()
+               && std::isfinite( length.max_value.value() )
                && length.distribution_type
                       != Gaussian::distribution_type_static();
     }

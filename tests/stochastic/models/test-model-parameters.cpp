@@ -79,6 +79,11 @@ namespace
 
     /// Terms: density A, hard-core (A,A), attraction (A,A), repulsion (A,B),
     /// density B. A has a hard-core: its attraction is integrable; B has none.
+    constexpr geode::index_t DENSITY_A{ 0 };
+    constexpr geode::index_t ATTRACTION_A{ 2 };
+    constexpr geode::index_t REPULSION_AB{ 3 };
+    constexpr geode::index_t DENSITY_B{ 4 };
+
     std::vector< double > point_gammas()
     {
         // NOLINTNEXTLINE(*-magic-numbers)
@@ -338,13 +343,14 @@ namespace
             geode::build_simulation_context( point_config( point_gammas() ) );
         auto& model = *context.model;
         // NOLINTBEGIN(*-magic-numbers)
-        model.set_theta( 2, 0.4 );
-        model.set_theta( 0, 700. );
+        model.set_theta( ATTRACTION_A, 0.4 );
+        model.set_theta( DENSITY_A, 700. );
         // far below log( 1e-6 ): a tiny density, not a hard-core
-        model.set_theta( 4, -700. );
+        model.set_theta( DENSITY_B, -700. );
         geode::OpenGeodeStochasticStochasticException::test(
-            model.thetas()[2] == 0.4 && model.thetas()[0] == 700.
-                && model.thetas()[4] == -700.,
+            model.thetas()[ATTRACTION_A] == 0.4
+                && model.thetas()[DENSITY_A] == 700.
+                && model.thetas()[DENSITY_B] == -700.,
             "[ModelParameters] valid parameters not set" );
         const auto energy = model.energy( *context.object_sets );
         geode::OpenGeodeStochasticStochasticException::test(
@@ -434,7 +440,8 @@ namespace
         // a huge density parameter overflows -theta * statistic to -inf:
         // with the violated hard-core (+inf), the energy must stay +inf
         // NOLINTNEXTLINE(*-magic-numbers)
-        model.set_theta( 0, 1e308 );
+        model.set_theta(
+            model.term_index( model.terms().get_term_uuid( "A_p20" ) ), 1e308 );
         const auto overflow_energy = model.energy( state );
         geode::OpenGeodeStochasticStochasticException::test(
             overflow_energy == INF,
@@ -581,12 +588,13 @@ namespace
         geode::Logger::info( "TEST - TINY GAMMA IS NOT A HARD-CORE" );
         auto gammas = point_gammas();
         // NOLINTNEXTLINE(*-magic-numbers)
-        gammas[4] = 1e-7;
+        gammas[DENSITY_B] = 1e-7;
         auto context =
             geode::build_simulation_context( point_config( gammas ) );
-        const auto& term = *context.model->terms().energy_terms()[4];
+        const auto& term = *context.model->terms().energy_terms()[DENSITY_B];
         geode::OpenGeodeStochasticStochasticException::test(
-            !term.is_hard_core() && term.theta() == std::log( gammas[4] ),
+            !term.is_hard_core()
+                && term.theta() == std::log( gammas[DENSITY_B] ),
             "[ModelParameters] gamma = 1e-7 should be an ordinary term" );
         geode::Logger::info( "--> SUCCESS!" );
     }
@@ -600,8 +608,8 @@ namespace
         for( const auto tiny : { 1e-12, 1e-300 } )
         {
             auto gammas = point_gammas();
-            gammas[3] = tiny;
-            gammas[4] = tiny;
+            gammas[REPULSION_AB] = tiny;
+            gammas[DENSITY_B] = tiny;
             auto context =
                 geode::build_simulation_context( point_config( gammas ) );
             const auto& model = *context.model;

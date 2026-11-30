@@ -152,7 +152,7 @@ int main()
 
         // Test different lambda values including near-zero
         run_density_test( term_config, pattern, domain );
-        term_config.lambda = geode::GLOBAL_EPSILON;
+        term_config.lambda = 1e-6;
         run_density_test( term_config, pattern, domain );
         term_config.lambda = 100.0021165;
         run_density_test( term_config, pattern, domain );
@@ -175,7 +175,7 @@ int main()
 
         term_config.term_name = "zero";
         term_config.object_set_names = { set_name };
-        term_config.lambda = -geode::GLOBAL_EPSILON;
+        term_config.lambda = -1e-6;
         term_config.object_feature = geode::ObjectCountFeatureConfig{};
 
         auto term = geode::build_energy_term< geode::Point2D >(

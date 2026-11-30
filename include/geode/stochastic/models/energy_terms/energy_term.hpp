@@ -92,7 +92,8 @@ namespace geode
 
         /// True if theta may be positive (gamma > 1) and keep the model
         /// integrable. Set by the model, which knows the other terms (see
-        /// detail::attraction_allowed); false for a term outside a model.
+        /// detail::attraction_allowed and Model::forbid_attraction); false for
+        /// a term outside a model.
         [[nodiscard]] bool attraction_allowed() const
         {
             return attraction_allowed_;

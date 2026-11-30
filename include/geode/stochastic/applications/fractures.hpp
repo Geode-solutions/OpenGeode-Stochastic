@@ -79,10 +79,11 @@ namespace geode
             IntensityScope scope = IntensityScope::free_objects );
 
         /// Intensity term (fracture length per unit area) on a fracture set.
-        /// The length law of the set must be bounded (a max_value, not
-        /// Gaussian): the energy weight of a fracture is its whole length, and
-        /// p21 > 1, which favors long fractures, is otherwise not integrable.
-        /// Checked when the simulation is built.
+        /// p21 > 1, which favors long fractures, needs a bounded length law
+        /// on the set (a finite max_value, not Gaussian): the energy weight of
+        /// a fracture is its whole length, so the model is otherwise not
+        /// integrable. Checked when the simulation is built, and by
+        /// Model::set_thetas afterwards.
         void add_intensity( std::string_view set_name,
             double p21,
             std::optional< double > expected_total_length = std::nullopt );

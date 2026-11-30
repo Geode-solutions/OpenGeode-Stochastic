@@ -25,8 +25,6 @@
 
 #include <deque>
 
-#include <absl/algorithm/container.h>
-
 #include <geode/stochastic/common.hpp>
 
 #include <geode/stochastic/spatial/object_sets.hpp>
@@ -102,64 +100,34 @@ namespace geode
         geode::ModelConfig model;
     };
 
-    /*!
-     * Throws if a length term (SegmentLengthInsideBoxFeature) is on an object
-     * set whose length law is not bounded (no max_value, or Gaussian): rule 2
-     * of the model integrability (see model.hpp). The energy weight of a
-     * segment is its whole length: with an unbounded law, gamma > 1
-     * (theta > 0), the usual value to favor long fractures, gives a non
-     * integrable model. This rule needs the laws of the set samplers, which
-     * the model config does not know. Once checked, any parameter of the
-     * length term is integrable: the laws do not change.
-     */
-    template < typename ObjectType >
-    void check_bounded_length_laws(
-        const SimulationContextConfig< ObjectType >& config )
+    namespace detail
     {
-        if constexpr( std::is_same_v< ObjectType, OwnerSegment2D > )
-        {
-            for( const auto& term_config : config.model.terms )
-            {
-                const auto* term =
-                    std::get_if< SingleObjectTermConfig >( &term_config );
-                if( term == nullptr
-                    || !std::holds_alternative<
-                        SegmentLengthInsideBoxFeatureConfig >(
-                        term->object_feature ) )
-                {
-                    continue;
-                }
-                for( const auto& set : config.sets )
-                {
-                    if( absl::c_linear_search(
-                            term->object_set_names, set.name ) )
-                    {
-                        OpenGeodeStochasticStochasticException::check_exception(
-                            is_bounded_length_law( set.sampler.length ),
-                            nullptr, OpenGeodeException::TYPE::data,
-                            "[SimulationContext] Length term '",
-                            term->term_name, "' on object set '", set.name,
-                            "': its length law is not bounded (no max_value, "
-                            "or Gaussian). The energy weight of a segment is "
-                            "its whole length, so the model is not integrable "
-                            "for a parameter gamma > 1 (theta > 0). Give the "
-                            "length law a max_value." );
-                    }
-                }
-            }
-        }
-        else
+        /// Indices of the terms whose attraction (theta > 0) the laws of the
+        /// set samplers make non integrable (rule 2 of the model
+        /// integrability, see model.hpp). None for these object types.
+        template < typename ObjectType >
+        [[nodiscard]] std::vector< index_t > attraction_forbidden_by_laws(
+            const SimulationContextConfig< ObjectType >& config )
         {
             geode_unused( config );
+            return {};
         }
-    }
+
+        /// Segments: the length terms (SegmentLengthInsideBoxFeature) on an
+        /// object set whose length law is not bounded (see
+        /// is_bounded_length_law). The energy weight of a segment is its
+        /// whole length: with an unbounded law, theta > 0 (gamma > 1, which
+        /// favors long fractures) gives a non integrable model.
+        [[nodiscard]] opengeode_stochastic_stochastic_api std::vector< index_t >
+            attraction_forbidden_by_laws(
+                const SimulationContextConfig< OwnerSegment2D >& config );
+    } // namespace detail
 
     template < typename ObjectType >
     [[nodiscard]] geode::SimulationContext< ObjectType >
         build_simulation_context(
             const SimulationContextConfig< ObjectType >& config )
     {
-        check_bounded_length_laws( config );
         geode::SimulationContext< ObjectType > context;
 
         // -------------------------
@@ -193,6 +161,10 @@ namespace geode
         // -------------------------
         context.model = geode::build_model< ObjectType >(
             config.model, *context.object_sets, *context.domain );
+        for( const auto term : detail::attraction_forbidden_by_laws( config ) )
+        {
+            context.model->forbid_attraction( term );
+        }
 
         // -------------------------
         // MH sampler

@@ -90,8 +90,8 @@ namespace geode
         double rotation_probability_;
     };
 
-    /// True if the length law has a maximal value (a Gaussian has none):
-    /// segments never exceed it.
+    /// True if the length law has a finite maximal value (a Gaussian has
+    /// none, even with a max_value): segments never exceed it.
     [[nodiscard]] opengeode_stochastic_stochastic_api bool
         is_bounded_length_law(
             const DoubleSampler::DistributionDescription& length );
