@@ -309,7 +309,15 @@ namespace geode
             double sum = 0.0;
             for( const auto& term : terms_collection_.energy_terms() )
             {
-                sum += term_value( *term );
+                const auto value = term_value( *term );
+                // a violated hard-core forbids the configuration, whatever
+                // the other terms: stopping here avoids +inf - inf = NaN when
+                // another term overflows
+                if( value == std::numeric_limits< double >::infinity() )
+                {
+                    return value;
+                }
+                sum += value;
             }
             return sum;
         }

@@ -431,6 +431,16 @@ namespace
         geode::OpenGeodeStochasticStochasticException::test(
             model.thetas() == thetas,
             "[ModelParameters] fracture parameters not set" );
+        // a huge density parameter overflows -theta * statistic to -inf:
+        // with the violated hard-core (+inf), the energy must stay +inf
+        // NOLINTNEXTLINE(*-magic-numbers)
+        model.set_theta( 0, 1e308 );
+        const auto overflow_energy = model.energy( state );
+        geode::OpenGeodeStochasticStochasticException::test(
+            overflow_energy == INF,
+            "[ModelParameters] energy with a violated hard-core and an "
+            "overflowing term should be +inf, not ",
+            overflow_energy );
         geode::Logger::info( "--> SUCCESS!" );
     }
 
