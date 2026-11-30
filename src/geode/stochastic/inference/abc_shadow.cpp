@@ -22,6 +22,9 @@
  */
 #include <geode/stochastic/inference/abc_shadow.hpp>
 
+#include <algorithm>
+#include <cmath>
+
 #include <geode/basic/range.hpp>
 
 #include <geode/stochastic/sampling/distributions.hpp>
@@ -111,6 +114,66 @@ namespace geode
                 thetas[coordinate] += steps[coordinate];
                 result.nb_accepted[coordinate]++;
             }
+        }
+        return result;
+    }
+    DeltaCalibrationResult calibrate_deltas(
+        absl::Span< const double > covariance,
+        index_t shadow_steps,
+        ShadowProposal proposal,
+        double step_scale )
+    {
+        const auto nb_parameters = static_cast< index_t >( std::lround(
+            std::sqrt( static_cast< double >( covariance.size() ) ) ) );
+        OpenGeodeStochasticStochasticException::check_exception(
+            nb_parameters > 0
+                && nb_parameters * nb_parameters == covariance.size(),
+            nullptr, OpenGeodeException::TYPE::data,
+            "[ABCShadow] A covariance of ", covariance.size(),
+            " values is not a square matrix." );
+        OpenGeodeStochasticStochasticException::check_exception(
+            shadow_steps > 0 && step_scale > 0. && std::isfinite( step_scale ),
+            nullptr, OpenGeodeException::TYPE::data,
+            "[ABCShadow] The number of shadow steps (", shadow_steps,
+            ") and the step scale (", step_scale, ") should be positive." );
+        for( const auto row : Range{ nb_parameters } )
+        {
+            const auto variance = covariance[row * nb_parameters + row];
+            OpenGeodeStochasticStochasticException::check_exception(
+                variance > 0. && std::isfinite( variance ), nullptr,
+                OpenGeodeException::TYPE::data, "[ABCShadow] The statistic ",
+                row, " has the variance ", variance,
+                ": it does not vary, its step cannot be calibrated (give the "
+                "steps by hand)." );
+        }
+        double largest_row_sum{ 0. };
+        for( const auto row : Range{ nb_parameters } )
+        {
+            double row_sum{ 0. };
+            for( const auto column : Range{ nb_parameters } )
+            {
+                row_sum += std::fabs( covariance[row * nb_parameters + column] )
+                           / std::sqrt(
+                               covariance[row * nb_parameters + row]
+                               * covariance[column * nb_parameters + column] );
+            }
+            largest_row_sum = std::max( largest_row_sum, row_sum );
+        }
+        DeltaCalibrationResult result;
+        result.effective_step_scale = step_scale / largest_row_sum;
+        const auto proposals_per_coordinate =
+            proposal == ShadowProposal::one_coordinate
+                ? static_cast< double >( shadow_steps )
+                      / static_cast< double >( nb_parameters )
+                : static_cast< double >( shadow_steps );
+        result.deltas.reserve( nb_parameters );
+        for( const auto row : Range{ nb_parameters } )
+        {
+            // NOLINTNEXTLINE(*-magic-numbers)
+            result.deltas.push_back(
+                std::sqrt( 12. * result.effective_step_scale
+                           / ( proposals_per_coordinate
+                               * covariance[row * nb_parameters + row] ) ) );
         }
         return result;
     }

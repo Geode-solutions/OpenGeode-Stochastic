@@ -28,6 +28,7 @@
 #include <geode/basic/range.hpp>
 
 #include <geode/stochastic/inference/abc_shadow.hpp>
+#include <geode/stochastic/sampling/distributions.hpp>
 #include <geode/stochastic/sampling/random_engine.hpp>
 
 namespace
@@ -268,6 +269,158 @@ namespace
             "[ABCShadow] Vectors of different sizes should be refused." );
         geode::Logger::info( "--> SUCCESS!" );
     }
+
+    bool is_close( double value, double expected )
+    {
+        constexpr double relative_tolerance{ 1e-12 };
+        return std::fabs( value - expected )
+               <= relative_tolerance * std::fabs( expected );
+    }
+
+    bool calibration_refused( const std::vector< double >& covariance,
+        geode::index_t shadow_steps,
+        double step_scale )
+    {
+        try
+        {
+            const auto result =
+                geode::calibrate_deltas( covariance, shadow_steps,
+                    geode::ShadowProposal::all_coordinates, step_scale );
+            geode_unused( result );
+            return false;
+        }
+        catch( const geode::OpenGeodeException& )
+        {
+            return true;
+        }
+    }
+
+    void test_calibrate_values()
+    {
+        geode::Logger::info( "TEST - CALIBRATE DELTAS VALUES" );
+        // NOLINTBEGIN(*-magic-numbers)
+        const auto one = geode::calibrate_deltas(
+            { 50. }, 100, geode::ShadowProposal::all_coordinates, 0.2 );
+        geode::OpenGeodeStochasticStochasticException::test(
+            one.deltas.size() == 1
+                && is_close( one.deltas[0], std::sqrt( 2.4 / 5000. ) )
+                && is_close( one.effective_step_scale, 0.2 ),
+            "[ABCShadow] Wrong calibrated delta: ", one.deltas[0] );
+        const auto uncorrelated = geode::calibrate_deltas( { 50., 0., 0., 50. },
+            100, geode::ShadowProposal::one_coordinate, 0.2 );
+        geode::OpenGeodeStochasticStochasticException::test(
+            is_close( uncorrelated.deltas[0],
+                std::sqrt( 2.4 / 5000. ) * std::sqrt( 2. ) )
+                && is_close( uncorrelated.deltas[1], uncorrelated.deltas[0] ),
+            "[ABCShadow] One coordinate mode: each coordinate gets m / K "
+            "proposals." );
+        // rho = 0.9: Gershgorin bound 1.9 on the largest eigenvalue
+        const auto correlated = geode::calibrate_deltas( { 50., 45., 45., 50. },
+            100, geode::ShadowProposal::all_coordinates, 0.2 );
+        geode::OpenGeodeStochasticStochasticException::test(
+            is_close( correlated.effective_step_scale, 0.2 / 1.9 )
+                && is_close( correlated.deltas[0],
+                    std::sqrt( 12. * 0.2 / 1.9 / ( 100. * 50. ) ) ),
+            "[ABCShadow] Wrong effective step scale with correlated "
+            "statistics: ",
+            correlated.effective_step_scale );
+        // m / K is not an integer division
+        const auto odd = geode::calibrate_deltas( { 50., 0., 0., 50. }, 3,
+            geode::ShadowProposal::one_coordinate, 0.2 );
+        geode::OpenGeodeStochasticStochasticException::test(
+            is_close( odd.deltas[0], std::sqrt( 12. * 0.2 / ( 1.5 * 50. ) ) ),
+            "[ABCShadow] m / K should be computed in double." );
+        geode::OpenGeodeStochasticStochasticException::test(
+            calibration_refused( { 0. }, 100, 0.2 )
+                && calibration_refused( { 50. }, 100, 0. )
+                && calibration_refused( { 50., 0., 0. }, 100, 0.2 )
+                && calibration_refused( { 50. }, 0, 0.2 ),
+            "[ABCShadow] A zero variance, a zero step scale, a covariance "
+            "that is not square or no proposal should be refused." );
+        // NOLINTEND(*-magic-numbers)
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
+    // Synthetic exponential family without simulation: t ~ N( P theta, P ),
+    // P the Fisher information. With a flat prior, the posterior given t_obs
+    // is N( t_obs / P, 1 / P ).
+    constexpr double FISHER{ 50. };
+    constexpr double OBSERVED{ 25. };
+    constexpr geode::index_t SHADOW_STEPS{ 100 };
+
+    Moments gaussian_chain( double delta, geode::index_t seed )
+    {
+        geode::RandomEngine engine;
+        engine.set_seed( seed );
+        // NOLINTBEGIN(*-magic-numbers)
+        const std::vector< geode::ShadowParameter > parameters{ { -5., 5.,
+            delta } };
+        std::vector< double > thetas{ OBSERVED / FISHER };
+        std::vector< double > records;
+        constexpr geode::index_t burn_in{ 200 };
+        constexpr geode::index_t iterations{ 4000 };
+        for( const auto iteration : geode::Range{ burn_in + iterations } )
+        {
+            geode::Gaussian statistic_law;
+            statistic_law.mean = FISHER * thetas[0];
+            statistic_law.standard_deviation = std::sqrt( FISHER );
+            const auto statistic = engine.sample_gaussian( statistic_law );
+            const auto result = geode::shadow_step( absl::MakeSpan( thetas ),
+                { OBSERVED - statistic }, parameters,
+                geode::ShadowProposal::all_coordinates, SHADOW_STEPS, engine );
+            geode_unused( result );
+            if( iteration >= burn_in )
+            {
+                records.push_back( thetas[0] );
+            }
+        }
+        // NOLINTEND(*-magic-numbers)
+        return sample_moments( records );
+    }
+
+    void test_calibrated_gaussian_posterior()
+    {
+        geode::Logger::info( "TEST - CALIBRATED DELTA GAUSSIAN POSTERIOR" );
+        // NOLINTBEGIN(*-magic-numbers)
+        const auto calibration = geode::calibrate_deltas( { FISHER },
+            SHADOW_STEPS, geode::ShadowProposal::all_coordinates, 0.2 );
+        const auto delta = calibration.deltas[0];
+        const auto mean = OBSERVED / FISHER;
+        const auto sigma = 1. / std::sqrt( FISHER );
+        // h.P = 0.2: autocorrelation 1 - hP / 2 = 0.9, effective sample size
+        // ~ 4000 * 0.1 / 1.9 ~ 210, standard error of the mean ~ 0.07 sigma;
+        // standard deviation inflated to first order by
+        // sqrt( ( 1 + hP / 4 ) / ( 1 - hP / 4 ) ) ~ 1.05 (1.07 measured on 30
+        // seeds, from 1.02 to 1.16).
+        const auto calibrated = gaussian_chain( delta, 6 );
+        const auto ratio = std::sqrt( calibrated.variance ) / sigma;
+        geode::Logger::info( "calibrated delta ", delta, ": mean ",
+            calibrated.mean, " (posterior ", mean, "), sd / sigma ", ratio );
+        geode::OpenGeodeStochasticStochasticException::test(
+            std::fabs( calibrated.mean - mean ) < 0.25 * sigma
+                && std::fabs( ratio - 1. ) < 0.2,
+            "[ABCShadow] The calibrated delta should sample the posterior." );
+        // h.P = 2: the inflation of the standard deviation shows (1.57
+        // measured, 1.73 to first order)
+        const auto inflated = gaussian_chain( delta * std::sqrt( 10. ), 7 );
+        const auto inflated_ratio = std::sqrt( inflated.variance ) / sigma;
+        geode::Logger::info(
+            "delta x sqrt( 10 ): sd / sigma ", inflated_ratio );
+        geode::OpenGeodeStochasticStochasticException::test(
+            inflated_ratio > 1.3, "[ABCShadow] With h.P = 2, the standard "
+                                  "deviation should be inflated." );
+        // delta x 25: the drift saturates at m delta / 8 and the chain
+        // bounces on the box
+        const auto saturated = gaussian_chain( delta * 25., 8 );
+        const auto saturated_ratio = std::sqrt( saturated.variance ) / sigma;
+        geode::Logger::info( "delta x 25: sd / sigma ", saturated_ratio );
+        geode::OpenGeodeStochasticStochasticException::test(
+            saturated_ratio > 3., "[ABCShadow] With a much too large delta, "
+                                  "the chain should not sample the "
+                                  "posterior." );
+        // NOLINTEND(*-magic-numbers)
+        geode::Logger::info( "--> SUCCESS!" );
+    }
 } // namespace
 
 int main()
@@ -281,6 +434,8 @@ int main()
         test_stays_in_box();
         test_replay();
         test_size_mismatch();
+        test_calibrate_values();
+        test_calibrated_gaussian_posterior();
         return 0;
     }
     catch( ... )

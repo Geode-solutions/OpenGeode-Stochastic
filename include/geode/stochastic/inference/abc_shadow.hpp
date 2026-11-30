@@ -104,4 +104,47 @@ namespace geode
             ShadowProposal proposal,
             index_t nb_proposals,
             RandomEngine& engine );
+    /// Steps of the shadow chain calibrated by calibrate_deltas.
+    struct DeltaCalibrationResult
+    {
+        /// one step per parameter
+        std::vector< double > deltas;
+        /// step_scale divided by the Gershgorin bound of the correlations
+        double effective_step_scale{ 0 };
+    };
+
+    /*!
+     * Steps of the shadow chain from the covariance of the statistics.
+     *
+     * t_y is frozen during the shadow chain: over m proposals of step delta
+     * on a coordinate, theta drifts on average by ( h / 2 ) ( t_obs - t_y )
+     * with h = m delta^2 / 12, plus a noise of variance h. As
+     * t_obs - t_y ~ -P ( theta - theta* ), P ~ Cov( t ) the Fisher information,
+     * the outer chain is an unadjusted Langevin chain: stable only if h.P < 4,
+     * and close to the posterior for h.P ~ 0.1 - 0.2 (variance inflated by
+     * ( 1 + hP / 4 ) / ( 1 - hP / 4 ), to first order only: 1.57 measured
+     * against 1.73 predicted at h.P = 2). This holds if delta |t_obs - t_y| is
+     * small (shadow acceptance close to 1, not a Metropolis target such as
+     * 0.3) and if the outer simulations decorrelate t_y.
+     *
+     * delta_i = sqrt( 12 s_eff / ( m_i Cov_ii ) ), with m_i = m / K (as a
+     * double) in one_coordinate mode, m in all_coordinates mode, and
+     * s_eff = step_scale / max_i sum_j |Corr_ij|, a Gershgorin bound on the
+     * largest eigenvalue of the correlation matrix (1 without correlation,
+     * 1 + |rho| for two statistics): the most informative direction keeps
+     * h.P <= step_scale. The least informative one mixes slowly when the
+     * statistics are strongly correlated.
+     * @param[in] covariance Cov( t ), K x K, row-major (Cov( t_i, t_j ) at
+     * i * K + j)
+     * @param[in] shadow_steps m, the number of proposals of a shadow chain
+     * @param[in] proposal one or all coordinates per proposal
+     * @param[in] step_scale h.P aimed at, e.g. 0.2
+     * @exception OpenGeodeException (data) if the covariance is not square,
+     * a variance is not positive, step_scale is not positive or m is zero
+     */
+    [[nodiscard]] DeltaCalibrationResult opengeode_stochastic_stochastic_api
+        calibrate_deltas( absl::Span< const double > covariance,
+            index_t shadow_steps,
+            ShadowProposal proposal,
+            double step_scale );
 } // namespace geode
