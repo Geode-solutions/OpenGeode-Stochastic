@@ -25,3 +25,10 @@ add_geode_test(
         OpenGeode::geometry
         ${PROJECT_NAME}::stochastic
 )
+
+add_geode_test(
+    SOURCE "test-abc-shadow-step.cpp"
+    DEPENDENCIES
+        OpenGeode::basic
+        ${PROJECT_NAME}::stochastic
+)

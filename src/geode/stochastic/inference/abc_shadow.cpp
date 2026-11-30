@@ -1,0 +1,117 @@
+/*
+ * Copyright (c) 2019 - 2026 Geode-solutions
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ *
+ */
+#include <geode/stochastic/inference/abc_shadow.hpp>
+
+#include <geode/basic/range.hpp>
+
+#include <geode/stochastic/sampling/distributions.hpp>
+#include <geode/stochastic/sampling/random_engine.hpp>
+
+namespace
+{
+    double sample_step( double delta, geode::RandomEngine& engine )
+    {
+        geode::UniformClosedOpen< double > uniform;
+        uniform.min_value = -0.5;
+        uniform.max_value = 0.5;
+        return delta * engine.sample_uniform( uniform );
+    }
+
+    bool is_in_box( double theta, const geode::ShadowParameter& parameter )
+    {
+        return theta >= parameter.theta_min && theta <= parameter.theta_max;
+    }
+} // namespace
+
+namespace geode
+{
+    ShadowStepResult shadow_step( absl::Span< double > thetas,
+        absl::Span< const double > statistic_differences,
+        absl::Span< const ShadowParameter > parameters,
+        ShadowProposal proposal,
+        index_t nb_proposals,
+        RandomEngine& engine )
+    {
+        const auto nb_parameters = thetas.size();
+        OpenGeodeStochasticStochasticException::check_exception(
+            statistic_differences.size() == nb_parameters
+                && parameters.size() == nb_parameters && nb_parameters > 0,
+            nullptr, OpenGeodeException::TYPE::data, "[ABCShadow] ",
+            nb_parameters, " parameters, ", statistic_differences.size(),
+            " statistic differences and ", parameters.size(),
+            " boxes: the sizes should be equal and non zero." );
+        ShadowStepResult result;
+        result.nb_proposals.assign( nb_parameters, 0 );
+        result.nb_accepted.assign( nb_parameters, 0 );
+        UniformClosedOpen< index_t > coordinate_law;
+        coordinate_law.min_value = 0;
+        coordinate_law.max_value = static_cast< index_t >( nb_parameters );
+        std::vector< double > steps( nb_parameters, 0. );
+        for( const auto step : Range{ nb_proposals } )
+        {
+            geode_unused( step );
+            bool in_box{ true };
+            double log_ratio{ 0. };
+            if( proposal == ShadowProposal::one_coordinate )
+            {
+                const auto coordinate = engine.sample_uniform( coordinate_law );
+                const auto delta =
+                    sample_step( parameters[coordinate].delta, engine );
+                result.nb_proposals[coordinate]++;
+                const auto proposed = thetas[coordinate] + delta;
+                if( !is_in_box( proposed, parameters[coordinate] ) )
+                {
+                    continue;
+                }
+                log_ratio = delta * statistic_differences[coordinate];
+                if( engine.sample_log() < log_ratio )
+                {
+                    thetas[coordinate] = proposed;
+                    result.nb_accepted[coordinate]++;
+                }
+                continue;
+            }
+            for( const auto coordinate : Range{ nb_parameters } )
+            {
+                steps[coordinate] =
+                    sample_step( parameters[coordinate].delta, engine );
+                result.nb_proposals[coordinate]++;
+                in_box = in_box
+                         && is_in_box( thetas[coordinate] + steps[coordinate],
+                             parameters[coordinate] );
+                log_ratio +=
+                    steps[coordinate] * statistic_differences[coordinate];
+            }
+            if( !in_box || !( engine.sample_log() < log_ratio ) )
+            {
+                continue;
+            }
+            for( const auto coordinate : Range{ nb_parameters } )
+            {
+                thetas[coordinate] += steps[coordinate];
+                result.nb_accepted[coordinate]++;
+            }
+        }
+        return result;
+    }
+} // namespace geode
