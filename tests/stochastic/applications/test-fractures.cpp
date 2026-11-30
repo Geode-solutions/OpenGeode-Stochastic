@@ -346,7 +346,7 @@ namespace
     }
 
     /// The energy weight of a fracture in a length term is its whole length:
-    /// with an unbounded length law, a length term parameter above 1 (the
+    /// with an unbounded length law, a length term gamma > 1 (theta > 0, the
     /// usual one, favoring long fractures) gives a non integrable model.
     void test_length_term_needs_bounded_length_law()
     {
@@ -385,6 +385,37 @@ namespace
         power_law.max_value = 4.;
         const auto power_law_context =
             length_term_builder( power_law ).build_simulation_context();
+
+        // a Gaussian is unbounded, even with a max_value
+        geode::DoubleSampler::DistributionDescription gaussian;
+        gaussian.distribution_type =
+            geode::Gaussian::distribution_type_static();
+        gaussian.mean = 2.;
+        gaussian.standard_deviation = 0.5;
+        gaussian.max_value = 4.;
+        rejected = false;
+        try
+        {
+            const auto context =
+                length_term_builder( gaussian ).build_simulation_context();
+        }
+        catch( const geode::OpenGeodeException& )
+        {
+            rejected = true;
+        }
+        geode::OpenGeodeStochasticStochasticException::test( rejected,
+            "[Fractures] length term on a Gaussian length law accepted" );
+
+        // a set without length term keeps its unbounded law (warning only)
+        log_normal.max_value.reset();
+        auto fractures = length_term_builder( power_law );
+        auto& other = fractures.add_fracture_set( "other", 0.1 );
+        other.sampler.length = log_normal;
+        other.sampler.azimuth.distribution_type =
+            geode::UniformClosed< double >::distribution_type_static();
+        other.sampler.azimuth.min_value = 0.;
+        other.sampler.azimuth.max_value = 180.;
+        const auto other_context = fractures.build_simulation_context();
         // NOLINTEND(*-magic-numbers)
         geode::Logger::info( "--> SUCCESS!" );
     }

@@ -441,6 +441,16 @@ namespace
             "[ModelParameters] energy with a violated hard-core and an "
             "overflowing term should be +inf, not ",
             overflow_energy );
+        // a birth crossing a fixed fracture: +inf, whatever the overflow
+        const geode::OwnerSegment2D crossing{ geode::Point2D{ { 4.5, 4. } },
+            geode::Point2D{ { 4.5, 6. } } };
+        const auto overflow_delta = model.delta_energy_add( state,
+            geode::ObjectRef< geode::OwnerSegment2D >{ crossing, set_id } );
+        geode::OpenGeodeStochasticStochasticException::test(
+            overflow_delta == INF,
+            "[ModelParameters] birth crossing a fixed fracture with an "
+            "overflowing term should be +inf, not ",
+            overflow_delta );
         geode::Logger::info( "--> SUCCESS!" );
     }
 

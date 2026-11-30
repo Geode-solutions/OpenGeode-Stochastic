@@ -151,9 +151,10 @@ namespace geode
          * (see EnergyTerm::attraction_allowed).
          * The model is read-only during a simulation: change it between two
          * simulations, never while a sampler walks in another thread.
-         * Known limit: the energy weight of a segment length term is the whole
-         * length, so a positive theta with an unbounded length law (no
-         * max_value) gives a non integrable model. It is not refused here.
+         * The energy weight of a segment length term is the whole length: a
+         * positive theta needs a bounded length law. build_simulation_context
+         * refuses a length term on an unbounded law; a model built outside a
+         * simulation context is not checked.
          */
         void set_thetas( absl::Span< const double > thetas )
         {
@@ -310,9 +311,10 @@ namespace geode
             for( const auto& term : terms_collection_.energy_terms() )
             {
                 const auto value = term_value( *term );
-                // a violated hard-core forbids the configuration, whatever
-                // the other terms: stopping here avoids +inf - inf = NaN when
-                // another term overflows
+                // an infinite energy (a violated hard-core, or an ordinary
+                // term overflowing) forbids the configuration whatever the
+                // other terms: stopping here avoids +inf - inf = NaN when
+                // another term overflows to -inf
                 if( value == std::numeric_limits< double >::infinity() )
                 {
                     return value;

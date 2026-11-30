@@ -105,8 +105,8 @@ namespace geode
     namespace detail
     {
         /// The energy weight of a segment in a length term is its whole
-        /// length: with an unbounded length law, a parameter above 1 (the usual
-        /// one, favoring long fractures) gives a non integrable model.
+        /// length: with an unbounded length law, gamma > 1 (theta > 0, the
+        /// usual one, favoring long fractures) gives a non integrable model.
         template < typename ObjectType >
         void check_length_terms(
             const SimulationContextConfig< ObjectType >& config )
@@ -140,7 +140,8 @@ namespace geode
                                     "max_value, or Gaussian). The energy "
                                     "weight of a segment is its whole length, "
                                     "so the model is not integrable for a "
-                                    "parameter above 1. Give the length law a "
+                                    "parameter gamma > 1 (theta > 0). Give the "
+                                    "length law a "
                                     "max_value." );
                         }
                     }
