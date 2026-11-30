@@ -42,7 +42,7 @@ namespace geode
     struct SimulationConfigurator
     {
         index_t realizations{ detail::DEFAULT_REALIZATIONS };
-        index_t metropolis_hasting_steps{ detail::DEFAULT_SIMULATION_STEPS };
+        index_t metropolis_hastings_steps{ detail::DEFAULT_SIMULATION_STEPS };
         index_t burn_in_steps{ detail::DEFAULT_BURN_IN_STEPS };
 
         std::optional< SimulationPrinterConfigurator > printer{ std::nullopt };
@@ -52,7 +52,7 @@ namespace geode
             auto message = absl::StrCat( "SimulationConfigurator: " );
             absl::StrAppend( &message, "\n\t --> ", realizations,
                 " metropolis hasting realizations" );
-            absl::StrAppend( &message, "\n\t --> ", metropolis_hasting_steps,
+            absl::StrAppend( &message, "\n\t --> ", metropolis_hastings_steps,
                 " metropolis hasting steps" );
             absl::StrAppend(
                 &message, "\n\t --> ", burn_in_steps, " burnin steps" );
@@ -111,7 +111,7 @@ namespace geode
             for( const auto realization : Range{ config.realizations } )
             {
                 context_.mh_sampler->walk( *context_.object_sets, engine,
-                    config.metropolis_hasting_steps );
+                    config.metropolis_hastings_steps );
 
                 const auto stats = context_.model->observed_statistics(
                     *context_.object_sets );

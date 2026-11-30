@@ -62,7 +62,7 @@ def test_run_releases_the_gil():
     )
 
     config = stochastic.SimulationConfigurator(
-        realizations=5, metropolis_hasting_steps=10, burn_in_steps=10
+        realizations=5, metropolis_hastings_steps=10, burn_in_steps=10
     )
     tracker = geode_test_env.assert_gil_released(
         lambda: runner.run(engine, config), name="run(engine, config)"
@@ -100,7 +100,7 @@ def test_build_from_several_threads():
 def test_results_keep_the_runner_alive():
     engine = stochastic.RandomEngine()
     engine.set_seed(5)
-    config = stochastic.SimulationConfigurator(realizations=5, metropolis_hasting_steps=10, burn_in_steps=10)
+    config = stochastic.SimulationConfigurator(realizations=5, metropolis_hastings_steps=10, burn_in_steps=10)
 
     runner = make_builder().build_simulation_runner()
     tracker = runner.run(engine, config)

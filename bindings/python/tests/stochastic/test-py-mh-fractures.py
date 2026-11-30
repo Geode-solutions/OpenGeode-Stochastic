@@ -57,7 +57,7 @@ def run_and_validate(engine, fractures, output_name):
 
     sim_config = stochastic.SimulationConfigurator()
     sim_config.realizations = 1000
-    sim_config.metropolis_hasting_steps = 100
+    sim_config.metropolis_hastings_steps = 100
     sim_config.burn_in_steps = 1000
 
     # the files are written in a temporary folder, not in the current one
@@ -252,7 +252,7 @@ def test_keyword_constructors():
     if printer.statistics_filename != "statistics.txt":
         raise ValueError("[Test] Printer defaults lost")
     sim_config = stochastic.SimulationConfigurator(
-        realizations=100, metropolis_hasting_steps=100, burn_in_steps=1000, printer=printer
+        realizations=100, metropolis_hastings_steps=100, burn_in_steps=1000, printer=printer
     )
     if sim_config.printer.realisations_print_frequency != 50:
         raise ValueError("[Test] Printer not set")

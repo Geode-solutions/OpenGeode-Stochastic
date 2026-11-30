@@ -85,7 +85,7 @@ add_geode_library(
         "sampling/mcmc/proposal/moves.hpp"
         "sampling/mcmc/proposal/object_set_dynamic_config.hpp"
         "sampling/mcmc/proposal/proposal_kernel.hpp"
-        "sampling/mcmc/metropolis_hasting_sampler.hpp"
+        "sampling/mcmc/metropolis_hastings_sampler.hpp"
         "sampling/mcmc/simulation_runner.hpp"
         "sampling/distributions.hpp"
         "sampling/random_engine.hpp"

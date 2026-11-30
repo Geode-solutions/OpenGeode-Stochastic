@@ -26,7 +26,7 @@
 #include <geode/geometry/point.hpp>
 
 #include <geode/stochastic/applications/poisson_process.hpp>
-#include <geode/stochastic/sampling/mcmc/metropolis_hasting_sampler.hpp>
+#include <geode/stochastic/sampling/mcmc/metropolis_hastings_sampler.hpp>
 #include <geode/stochastic/sampling/mcmc/proposal/moves.hpp>
 #include <geode/stochastic/sampling/mcmc/proposal/proposal_kernel.hpp>
 #include <geode/stochastic/sampling/mcmc/simulation_runner.hpp>

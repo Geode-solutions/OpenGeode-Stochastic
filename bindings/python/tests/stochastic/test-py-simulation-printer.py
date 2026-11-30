@@ -71,7 +71,7 @@ def test_printer_errors():
             output_folder=folder, realisations_print_frequency=0
         )
         config = stochastic.SimulationConfigurator(
-            realizations=3, metropolis_hasting_steps=1, burn_in_steps=1, printer=printer
+            realizations=3, metropolis_hastings_steps=1, burn_in_steps=1, printer=printer
         )
         raises(og.OpenGeodeDataError, lambda: runner.run(engine, config), "Zero print frequency accepted")
         # with the realization printing off the frequency is not used
@@ -105,7 +105,7 @@ def test_printer_files():
             realisations_print_frequency=2,
         )
         config = stochastic.SimulationConfigurator(
-            realizations=5, metropolis_hasting_steps=5, burn_in_steps=5, printer=printer
+            realizations=5, metropolis_hastings_steps=5, burn_in_steps=5, printer=printer
         )
         runner.run(engine, config)
         output = os.path.join(folder, "sub", "output")
@@ -130,7 +130,7 @@ def test_printer_files():
         runner.run(engine, config)
         check(not os.path.exists(os.path.join(folder, "quiet")) or not os.listdir(os.path.join(folder, "quiet")), "Quiet printer wrote files")
         # no printer: the default configurator does not print
-        runner.run(engine, stochastic.SimulationConfigurator(realizations=2, metropolis_hasting_steps=1, burn_in_steps=1))
+        runner.run(engine, stochastic.SimulationConfigurator(realizations=2, metropolis_hastings_steps=1, burn_in_steps=1))
     print("test_printer_files: OK")
 
 
