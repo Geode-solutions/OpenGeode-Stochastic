@@ -99,6 +99,20 @@ namespace
             "integrable" );
     }
 
+    void test_attractive_model_with_tiny_repulsion()
+    {
+        // NOLINTBEGIN(*-magic-numbers)
+        geode::ModelConfig config;
+        config.terms.emplace_back(
+            pairwise_term( "attraction", { { "A", "A" } }, 2., 1. ) );
+        // a weak but positive repulsion does not bound the number of objects
+        config.terms.emplace_back(
+            pairwise_term( "spacing", { { "A", "A" } }, 1e-7, 0.1 ) );
+        // NOLINTEND(*-magic-numbers)
+        check( config, false,
+            "attractive model with a tiny repulsion should not be integrable" );
+    }
+
     void test_attractive_model_with_hard_core()
     {
         // NOLINTBEGIN(*-magic-numbers)
@@ -153,6 +167,7 @@ int main()
         test_repulsive_model();
         test_attractive_model_without_hard_core();
         test_attractive_model_with_zero_hard_core();
+        test_attractive_model_with_tiny_repulsion();
         test_attractive_model_with_hard_core();
         test_attractive_inter_set_model();
 

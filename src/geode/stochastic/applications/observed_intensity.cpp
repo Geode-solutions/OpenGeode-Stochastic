@@ -151,8 +151,16 @@ namespace geode
             set.name, "': lambda = ", lambda, " gives ", nb_expected,
             " objects expected to touch the domain, fewer than its ", nb_fixed,
             " fixed objects touching it: lambda is underestimated." );
-        const auto observed_ratio =
-            nb_expected > 0. ? std::min( nb_fixed / nb_expected, 1. ) : 0.;
+        // all observed up to the rounding of lambda * A: exactly 0 left, so
+        // that the observation term is a hard-core (only gamma = 0 is one)
+        constexpr double ROUNDING = 1e-12;
+        double observed_ratio{ 0. };
+        if( nb_expected > 0. )
+        {
+            observed_ratio = nb_fixed < nb_expected * ( 1. - ROUNDING )
+                                 ? nb_fixed / nb_expected
+                                 : 1.;
+        }
         Logger::info( "[IntensityScope] Object set '", set.name,
             "': ", nb_fixed, " fixed objects touch the domain, out of ",
             nb_expected,

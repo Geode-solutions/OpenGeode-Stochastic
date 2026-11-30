@@ -50,9 +50,10 @@ namespace geode
 
     public:
         /// gamma is the parameter of the term, in the user space: the energy
-        /// is -log( gamma ) times the energy statistic. gamma below
-        /// GLOBAL_EPSILON makes the term a hard-core constraint: any
-        /// configuration with a positive energy statistic is forbidden.
+        /// is -log( gamma ) times the energy statistic. gamma = 0 makes the
+        /// term a hard-core constraint: any configuration with a positive
+        /// energy statistic is forbidden. Any positive gamma, however small,
+        /// is an ordinary term (the parameters are in physical units).
         explicit EnergyTerm( std::string_view name,
             double gamma,
             std::vector< uuid >&& impacted_set_ids,
@@ -63,7 +64,7 @@ namespace geode
             OpenGeodeStochasticStochasticException::check_exception(
                 gamma >= 0., nullptr, OpenGeodeException::TYPE::data,
                 "[EnergyTerm] Model parameter cannot be negative." );
-            hard_core_ = gamma < GLOBAL_EPSILON;
+            hard_core_ = gamma == 0.;
             theta_ = hard_core_ ? -std::numeric_limits< double >::infinity()
                                 : std::log( gamma );
             absl::c_sort( impacted_set_ids_ );

@@ -281,6 +281,34 @@ namespace
         geode::Logger::info( "--> SUCCESS!" );
     }
 
+    // lambda * |D| = 0.07 * 100 = 7.000000000000001 with 7 fixed points: all
+    // the objects are observed, despite the rounding of lambda * |D|.
+    void test_all_objects_observed_with_rounding()
+    {
+        geode::Logger::info( "TEST - ALL THE OBJECTS OBSERVED WITH ROUNDING" );
+        geode::PoissonProcessBuilder< geode::Point2D > poisson;
+        poisson.set_domain( square_domain( 10., 2. ) );
+        // NOLINTNEXTLINE(*-magic-numbers)
+        auto& set_config = poisson.add_set(
+            "set_A", 0.07, std::nullopt, geode::IntensityScope::all_objects );
+        // NOLINTNEXTLINE(*-magic-numbers)
+        for( const auto i : geode::Range{ 7 } )
+        {
+            set_config.fixed_objects.emplace_back(
+                geode::Point2D{ { 0.5 + i, 5. } } );
+        }
+        const auto context = poisson.build_simulation_context();
+        const auto& terms = context.model->terms();
+        const auto& observation =
+            terms.get( terms.get_term_uuid( "set_A_observation" ) );
+        geode::OpenGeodeStochasticStochasticException::test(
+            observation.is_hard_core(),
+            "[ObservedIntensity] all observed up to rounding: the observation "
+            "term should be a hard-core, theta = ",
+            observation.theta() );
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
     // lambda * |D| = 5 < 10 fixed points
     void test_underestimated_density()
     {
@@ -515,6 +543,7 @@ int main()
         test_touching_domain_area();
         test_underestimated_density();
         test_all_objects_observed();
+        test_all_objects_observed_with_rounding();
         test_points_all_objects();
         test_fractures_all_objects();
         test_three_observation_cases();

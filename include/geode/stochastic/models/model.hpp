@@ -145,9 +145,9 @@ namespace geode
          * Changes the parameters of all the terms, given in the order of the
          * terms (see thetas()). All of them are checked before any is
          * written: if one is refused, the model is unchanged. A hard-core term
-         * keeps -infinity; any other term needs a finite theta, at least
-         * log( GLOBAL_EPSILON ) (lower parameters make a hard-core at
-         * construction), and at most 0 if its attraction is not integrable
+         * keeps -infinity; any other term needs a finite theta (however
+         * negative: the parameters are in physical units), at most 0 if its
+         * attraction is not integrable
          * (see EnergyTerm::attraction_allowed).
          * The model is read-only during a simulation: change it between two
          * simulations, never while a sampler walks in another thread.
@@ -345,12 +345,6 @@ namespace geode
                 std::isfinite( theta ), nullptr, OpenGeodeException::TYPE::data,
                 "[Model] Term '", name,
                 "': the parameter theta must be finite, not ", theta, "." );
-            OpenGeodeStochasticStochasticException::check_exception(
-                theta >= std::log( GLOBAL_EPSILON ), nullptr,
-                OpenGeodeException::TYPE::data, "[Model] Term '", name,
-                "': theta = ", theta, " is lower than log( GLOBAL_EPSILON ) = ",
-                std::log( GLOBAL_EPSILON ),
-                ", which would make it a hard-core at construction." );
             OpenGeodeStochasticStochasticException::check_exception(
                 theta <= 0. || energy_term.attraction_allowed(), nullptr,
                 OpenGeodeException::TYPE::data, "[Model] Attractive term '",

@@ -281,7 +281,6 @@ namespace
                 message );
         };
         const auto nan = std::numeric_limits< double >::quiet_NaN();
-        const auto too_small = std::log( geode::GLOBAL_EPSILON ) - 1.;
         check_refused( throws( [&model, &initial] {
             model.set_thetas(
                 absl::MakeConstSpan( initial.data(), initial.size() - 1 ) );
@@ -295,7 +294,7 @@ namespace
             model.set_theta( 1, 0. );
         } ),
             "set_theta on a hard-core" );
-        for( const auto theta : { nan, INF, -INF, too_small } )
+        for( const auto theta : { nan, INF, -INF } )
         {
             check_refused( throws( [&model, &with, theta] {
                 model.set_thetas( with( 0, theta ) );
@@ -341,8 +340,11 @@ namespace
         // NOLINTBEGIN(*-magic-numbers)
         model.set_theta( 2, 0.4 );
         model.set_theta( 0, 700. );
+        // far below log( 1e-6 ): a tiny density, not a hard-core
+        model.set_theta( 4, -700. );
         geode::OpenGeodeStochasticStochasticException::test(
-            model.thetas()[2] == 0.4 && model.thetas()[0] == 700.,
+            model.thetas()[2] == 0.4 && model.thetas()[0] == 700.
+                && model.thetas()[4] == -700.,
             "[ModelParameters] valid parameters not set" );
         const auto energy = model.energy( *context.object_sets );
         geode::OpenGeodeStochasticStochasticException::test(
@@ -551,6 +553,76 @@ namespace
         // NOLINTEND(*-magic-numbers)
         geode::Logger::info( "--> SUCCESS!" );
     }
+
+    /// A tiny but positive gamma (e.g. a density of 1 per km2 in m-2) is an
+    /// ordinary term, not a hard-core.
+    void test_tiny_gamma_is_not_hard_core()
+    {
+        geode::Logger::info( "TEST - TINY GAMMA IS NOT A HARD-CORE" );
+        auto gammas = point_gammas();
+        // NOLINTNEXTLINE(*-magic-numbers)
+        gammas[4] = 1e-7;
+        auto context =
+            geode::build_simulation_context( point_config( gammas ) );
+        const auto& term = *context.model->terms().energy_terms()[4];
+        geode::OpenGeodeStochasticStochasticException::test(
+            !term.is_hard_core() && term.theta() == std::log( gammas[4] ),
+            "[ModelParameters] gamma = 1e-7 should be an ordinary term" );
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
+    /// Tiny gammas on a pairwise and a single object term: the energy deltas
+    /// match the energy variations and no energy is NaN along a walk.
+    void test_stability_with_tiny_gammas()
+    {
+        geode::Logger::info( "TEST - STABILITY WITH TINY GAMMAS" );
+        // NOLINTNEXTLINE(*-magic-numbers)
+        for( const auto tiny : { 1e-12, 1e-300 } )
+        {
+            auto gammas = point_gammas();
+            gammas[3] = tiny;
+            gammas[4] = tiny;
+            auto context =
+                geode::build_simulation_context( point_config( gammas ) );
+            const auto& model = *context.model;
+            auto& state = *context.object_sets;
+            geode::RandomEngine engine;
+            engine.set_seed( "@model-parameters-tiny@" );
+            // NOLINTNEXTLINE(*-magic-numbers)
+            for( const auto operation : geode::Range{ 200 } )
+            {
+                geode_unused( operation );
+                const auto set_index = random_index( engine, 2 );
+                const auto set_id =
+                    state.get_set_uuid( set_index == 0 ? "A" : "B" );
+                const auto before = model.energy( state );
+                auto object = context.set_samplers[set_index]->sample( engine );
+                const auto delta = model.delta_energy_add( state,
+                    geode::ObjectRef< geode::Point2D >{ object, set_id } );
+                state.add_object( std::move( object ), set_id, false );
+                const auto after = model.energy( state );
+                geode::OpenGeodeStochasticStochasticException::test(
+                    !std::isnan( after ) && !std::isnan( delta ),
+                    "[ModelParameters] NaN energy with gamma = ", tiny );
+                if( std::isfinite( before ) && std::isfinite( after ) )
+                {
+                    geode::OpenGeodeStochasticStochasticException::test(
+                        std::fabs( after - before - delta )
+                            < 1e-9 * ( 1. + std::fabs( after ) ),
+                        "[ModelParameters] delta inconsistent with gamma = ",
+                        tiny );
+                }
+            }
+            // NOLINTNEXTLINE(*-magic-numbers)
+            context.mh_sampler->walk( state, engine, 2000 );
+            geode::OpenGeodeStochasticStochasticException::test(
+                !std::isnan( model.energy( state ) ),
+                "[ModelParameters] NaN energy after a walk with gamma = ",
+                tiny );
+        }
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
 } // namespace
 
 int main()
@@ -563,6 +635,8 @@ int main()
         test_mh_sees_new_parameters();
         test_rejections();
         test_accepted();
+        test_tiny_gamma_is_not_hard_core();
+        test_stability_with_tiny_gammas();
         test_fixed_objects_violating_hard_core();
         test_fracture_parameters_match_rebuilt_model();
         return 0;
