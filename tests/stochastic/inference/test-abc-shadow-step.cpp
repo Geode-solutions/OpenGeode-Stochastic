@@ -334,7 +334,9 @@ namespace
             calibration_refused( { 0. }, 100, 0.2 )
                 && calibration_refused( { 50. }, 100, 0. )
                 && calibration_refused( { 50., 0., 0. }, 100, 0.2 )
-                && calibration_refused( { 50. }, 0, 0.2 ),
+                && calibration_refused( { 50. }, 0, 0.2 )
+                // a tiny positive variance would give an infinite step
+                && calibration_refused( { 1e-320 }, 100, 0.2 ),
             "[ABCShadow] A zero variance, a zero step scale, a covariance "
             "that is not square or no proposal should be refused." );
         // NOLINTEND(*-magic-numbers)

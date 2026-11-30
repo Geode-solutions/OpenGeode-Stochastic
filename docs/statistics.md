@@ -28,9 +28,9 @@ Strauss process (see below).
 | Point density `<set>_density` (Poisson, Strauss) | lambda | number of points in D | a point on the boundary counts |
 | Fracture density `<set>_p20` | p20 (an activity, not the observed P20 once there are interactions) | number of fracture endpoints strictly inside D, divided by 2 | a fracture cut by the window counts 1/2 per endpoint inside; a crossing fracture counts 0 (Mauldon 1998); unbiased: its mean is lambda.\|D\| for a stationary Poisson process |
 | Fracture intensity `<set>_p21` | p21 (an activity) | total length of the fractures inside D (divided by a characteristic length of 1) | only the part inside D counts |
-| Point interaction `pwint_<sets>` (Strauss) | gamma in [0, 1] | number of pairs closer than the distance whose middle is in D | location of a pair: the middle of the two points |
+| Point interaction `pwint_<sets>` (Strauss) | gamma in [0, 1] (above 1 only on sets with a hard-core) | number of pairs closer than the distance whose middle is in D | location of a pair: the middle of the two points |
 | Fracture spacing `<set>_spacing` | hard-core | (constraint, not inferred) | |
-| X-nodes `x_node_<sets>` | beta in [0, 1] | number of crossings between fractures of different sets, in D | location: the intersection point |
+| X-nodes `x_node_<sets>` | beta in [0, 1] (above 1 only on sets with a hard-core) | number of crossings between fractures of different sets, in D | location: the intersection point |
 | Observation `<set>_observation` | 1 - observed ratio | fixed objects only (see `IntensityScope`) | |
 
 The parameters are activities, not observed densities: with interactions,
@@ -92,7 +92,9 @@ t_obs - t_y>), computed in log. The terms not named keep their parameters.
 - **Nothing observed:** t_obs = 0 pushes theta to -infinity (the data suggest
   a hard-core): give a finite theta_min, which then regularizes; it is
   refused otherwise.
-- **Steps:** calibrated, unless all of them are given.
+- **Steps:** calibrated, unless all of them are given. A calibration that
+  fails (a statistic that does not vary) has already simulated: the context
+  state has moved, the model parameters have not.
 - **Fixed objects:** refused for now (conditioning needs a constant
   observation rate).
 
@@ -105,7 +107,7 @@ set by h.P, P ~ Cov(t) being the Fisher information:
 
 - h.P < 4: stable; h.P ~ 0.1 to 0.2: close to the posterior (the variance is
   inflated by about (1 + hP/4)/(1 - hP/4), to first order);
-- the shadow chain then accepts almost every proposal (~97 %): **do not tune
+- the shadow chain then accepts almost every proposal (~97 % in the tests): **do not tune
   delta for a Metropolis acceptance rate such as 0.3**, which leads to the
   unstable regime;
 - a smaller delta is always stable but slower: the outer autocorrelation is
@@ -140,8 +142,10 @@ Advice:
   exp(theta (t_obs - t_y)) on the box;
 - synthetic Gaussian family: the calibrated delta recovers the posterior, a
   delta giving h.P = 2 inflates it as predicted, a much larger one fails;
-- Poisson process: posterior of log(lambda) recovered (mean and standard
-  deviation within a few percent of digamma(n) - log|D| and sqrt(trigamma(n)));
+- Poisson process: posterior of log(lambda) recovered (tolerances 0.25
+  posterior standard deviation on the mean and 20 % on the standard
+  deviation around digamma(n) - log|D| and sqrt(trigamma(n)); measured: 0.5 %
+  and 0.7 %);
 - Strauss process (option A): parameters recovered within the posterior
   spread, spread consistent with the Fisher information, and at the posterior
   mean the model gives the observed statistics on average

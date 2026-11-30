@@ -119,7 +119,11 @@ namespace geode
     /// Interval of the valid parameters theta of a term (bounds included).
     struct ThetaBounds
     {
+        /// -infinity: excluded (theta must be finite), except for a
+        /// hard-core, whose theta is fixed at -infinity
         double min;
+        /// 0 if the attraction of the term is not integrable, +infinity
+        /// otherwise, -infinity for a hard-core
         double max;
     };
 

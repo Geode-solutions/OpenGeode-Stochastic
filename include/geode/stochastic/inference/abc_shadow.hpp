@@ -153,7 +153,8 @@ namespace geode
      * @param[in] proposal one or all coordinates per proposal
      * @param[in] step_scale h.P aimed at, e.g. 0.2
      * @exception OpenGeodeException (data) if the covariance is not square,
-     * a variance is not positive, step_scale is not positive or m is zero
+     * a variance is not positive or too small for a finite step, step_scale
+     * is not positive or m is zero
      */
     [[nodiscard]] DeltaCalibrationResult opengeode_stochastic_stochastic_api
         calibrate_deltas( absl::Span< const double > covariance,
@@ -193,8 +194,10 @@ namespace geode
         double step_scale{ 0.2 };
     };
 
+    /// Configuration of run_abc_shadow.
     struct AbcShadowConfig
     {
+        /// the inferred terms, at least one; the others keep their parameters
         std::vector< AbcParameterConfig > parameters;
         /// iterations of the outer chain, one trace line each
         index_t outer_iterations{ 0 };
@@ -205,7 +208,9 @@ namespace geode
         index_t mh_steps{ 0 };
         /// Metropolis-Hastings steps before the calibration and the chain
         index_t burn_in_steps{ 0 };
+        /// one coordinate per proposal (default) or all of them
         ShadowProposal proposal{ ShadowProposal::one_coordinate };
+        /// used only when no delta is given
         DeltaCalibration calibration;
     };
 

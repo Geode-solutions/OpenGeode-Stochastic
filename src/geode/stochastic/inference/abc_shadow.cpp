@@ -150,13 +150,19 @@ namespace geode
         double largest_row_sum{ 0. };
         for( const auto row : Range{ nb_parameters } )
         {
-            double row_sum{ 0. };
+            // the correlation of a statistic with itself is exactly 1
+            double row_sum{ 1. };
             for( const auto column : Range{ nb_parameters } )
             {
-                row_sum += std::fabs( covariance[row * nb_parameters + column] )
-                           / std::sqrt(
-                               covariance[row * nb_parameters + row]
-                               * covariance[column * nb_parameters + column] );
+                if( column == row )
+                {
+                    continue;
+                }
+                row_sum +=
+                    std::fabs( covariance[row * nb_parameters + column] )
+                    / ( std::sqrt( covariance[row * nb_parameters + row] )
+                        * std::sqrt(
+                            covariance[column * nb_parameters + column] ) );
             }
             largest_row_sum = std::max( largest_row_sum, row_sum );
         }
@@ -176,8 +182,20 @@ namespace geode
                            / ( proposals_per_coordinate
                                * covariance[row * nb_parameters + row] ) ) );
         }
+        for( const auto parameter : Range{ nb_parameters } )
+        {
+            OpenGeodeStochasticStochasticException::check_exception(
+                result.deltas[parameter] > 0.
+                    && std::isfinite( result.deltas[parameter] ),
+                nullptr, OpenGeodeException::TYPE::data,
+                "[ABCShadow] The statistic ", parameter,
+                " has a variance too small or too large (",
+                covariance[parameter * nb_parameters + parameter],
+                ") for a finite non zero step: give the steps by hand." );
+        }
         return result;
     }
+
     namespace detail
     {
         void calibration_moments(
