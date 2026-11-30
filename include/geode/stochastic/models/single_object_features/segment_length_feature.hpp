@@ -27,6 +27,14 @@
 
 namespace geode
 {
+    /*!
+     * Length of the segments divided by a characteristic length: the whole
+     * length for the energy, the length inside the domain for the observed
+     * statistic.
+     * Known limit: the energy weight is not bounded when the length law is not
+     * (no max_value). A term parameter gamma > 1 (theta > 0) then gives a non
+     * integrable model; it is not refused yet.
+     */
     class opengeode_stochastic_stochastic_api SegmentLengthInsideBoxFeature
         : public SingleObjectFeature< OwnerSegment2D >
     {

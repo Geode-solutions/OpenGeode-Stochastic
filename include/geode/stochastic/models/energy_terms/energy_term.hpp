@@ -38,9 +38,14 @@
 namespace geode
 {
     template < typename ObjectType >
+    class Model;
+
+    template < typename ObjectType >
     class EnergyTerm : public Identifier
     {
         OPENGEODE_DISABLE_COPY_AND_MOVE( EnergyTerm );
+        // the model is the only one to change the parameter, once validated
+        friend class Model< ObjectType >;
 
     public:
         /// gamma is the parameter of the term, in the user space: the energy
@@ -186,6 +191,11 @@ namespace geode
         }
 
     private:
+        void set_parameter( double theta )
+        {
+            theta_ = theta;
+        }
+
         [[nodiscard]] double contribution( double statistic ) const
         {
             if( hard_core_ )

@@ -25,6 +25,8 @@
 
 #include <absl/container/flat_hash_set.h>
 
+#include <optional>
+
 namespace
 {
     std::optional< double > interaction_distance(
@@ -81,6 +83,25 @@ namespace
         }
         return sets;
     }
+
+    /// First object set of the term without an intra-set hard-core, if any:
+    /// the term cannot be attractive (gamma > 1) and integrable.
+    std::optional< std::string > set_without_hard_core(
+        const geode::PairwiseTermConfig& term,
+        const absl::flat_hash_set< std::string >& hard_cores )
+    {
+        for( const auto& set_names : term.object_set_names_interactions )
+        {
+            for( const auto& set_name : { set_names.first, set_names.second } )
+            {
+                if( !hard_cores.contains( set_name ) )
+                {
+                    return set_name;
+                }
+            }
+        }
+        return std::nullopt;
+    }
 } // namespace
 
 namespace geode
@@ -95,21 +116,34 @@ namespace geode
             {
                 continue;
             }
-            for( const auto& set_names : term->object_set_names_interactions )
-            {
-                for( const auto& set_name :
-                    { set_names.first, set_names.second } )
-                {
-                    OpenGeodeStochasticStochasticException::check_exception(
-                        hard_cores.contains( set_name ), nullptr,
-                        OpenGeodeException::TYPE::data,
-                        "[Model] Attractive pairwise term '", term->term_name,
-                        "' (gamma = ", term->gamma,
-                        " > 1) is not integrable: object set '", set_name,
-                        "' requires a hard-core interaction (gamma = 0) at a "
-                        "strictly positive distance." );
-                }
-            }
+            const auto set_name = set_without_hard_core( *term, hard_cores );
+            OpenGeodeStochasticStochasticException::check_exception( !set_name,
+                nullptr, OpenGeodeException::TYPE::data,
+                "[Model] Attractive pairwise term '", term->term_name,
+                "' (gamma = ", term->gamma,
+                " > 1) is not integrable: object set '",
+                set_name.value_or( "" ),
+                "' requires a hard-core interaction (gamma = 0) at a "
+                "strictly positive distance." );
         }
     }
+
+    namespace detail
+    {
+        std::vector< bool > attraction_allowed( const ModelConfig& config )
+        {
+            const auto hard_cores = hard_core_sets( config );
+            std::vector< bool > allowed;
+            allowed.reserve( config.terms.size() );
+            for( const auto& term_cfg : config.terms )
+            {
+                const auto* term =
+                    std::get_if< PairwiseTermConfig >( &term_cfg );
+                allowed.push_back(
+                    term == nullptr
+                    || !set_without_hard_core( *term, hard_cores ) );
+            }
+            return allowed;
+        }
+    } // namespace detail
 } // namespace geode

@@ -25,9 +25,13 @@
 #include <absl/algorithm/container.h>
 #include <absl/container/btree_map.h>
 #include <absl/strings/str_join.h>
+#include <absl/types/span.h>
 
+#include <geode/basic/range.hpp>
 #include <geode/basic/uuid.hpp>
 
+#include <cmath>
+#include <limits>
 #include <string>
 #include <variant>
 #include <vector>
@@ -88,9 +92,90 @@ namespace geode
         Model() = delete;
         ~Model() = default;
 
-        explicit Model( EnergyTermCollection< ObjectType >&& energy_terms )
-            : terms_collection_( std::move( energy_terms ) )
+        /// attraction_allowed tells, for each term, if its parameter may be
+        /// positive (gamma > 1) and keep the model integrable (see
+        /// detail::attraction_allowed).
+        Model( EnergyTermCollection< ObjectType >&& energy_terms,
+            std::vector< bool > attraction_allowed )
+            : terms_collection_( std::move( energy_terms ) ),
+              attraction_allowed_( std::move( attraction_allowed ) )
         {
+            OpenGeodeStochasticStochasticException::check_exception(
+                attraction_allowed_.size() == terms_collection_.size(), nullptr,
+                OpenGeodeException::TYPE::data,
+                "[Model] One attraction flag per term is expected: ",
+                attraction_allowed_.size(), " for ", terms_collection_.size(),
+                " terms." );
+            for( const auto term : Range{ nb_terms() } )
+            {
+                const auto& energy_term =
+                    terms_collection_.energy_terms()[term];
+                if( !energy_term->is_hard_core() )
+                {
+                    check_parameter( term, energy_term->parameter() );
+                }
+            }
+        }
+
+        /// Parameters of the terms in the canonical space, in the order of the
+        /// terms: theta = log( gamma ), -infinity for a hard-core term.
+        [[nodiscard]] std::vector< double > parameters() const
+        {
+            std::vector< double > thetas;
+            thetas.reserve( nb_terms() );
+            for( const auto& term : terms_collection_.energy_terms() )
+            {
+                thetas.push_back( term->parameter() );
+            }
+            return thetas;
+        }
+
+        /*!
+         * Changes the parameters of all the terms, given in the order of the
+         * terms (see parameters()). All of them are checked before any is
+         * written: if one is refused, the model is unchanged. A hard-core term
+         * keeps -infinity; any other term needs a finite theta, at least
+         * log( GLOBAL_EPSILON ) (lower parameters make a hard-core at
+         * construction), and at most 0 if its attraction is not integrable.
+         * The model is read-only during a simulation: change it between two
+         * simulations, never while a sampler walks in another thread.
+         * Known limit: the energy weight of a segment length term is the whole
+         * length, so a positive theta with an unbounded length law (no
+         * max_value) gives a non integrable model. It is not refused here.
+         */
+        void set_parameters( absl::Span< const double > thetas )
+        {
+            OpenGeodeStochasticStochasticException::check_exception(
+                thetas.size() == nb_terms(), nullptr,
+                OpenGeodeException::TYPE::data, "[Model] ", thetas.size(),
+                " parameters given for ", nb_terms(), " terms." );
+            for( const auto term : Range{ nb_terms() } )
+            {
+                check_parameter( term, thetas[term] );
+            }
+            for( const auto term : Range{ nb_terms() } )
+            {
+                terms_collection_.energy_terms()[term]->set_parameter(
+                    thetas[term] );
+            }
+        }
+
+        /// Changes the parameter of one term, with the rules of
+        /// set_parameters. A hard-core term cannot be changed.
+        void set_parameter( index_t term, double theta )
+        {
+            OpenGeodeStochasticStochasticException::check_exception(
+                term < nb_terms(), nullptr, OpenGeodeException::TYPE::data,
+                "[Model] Unknown term index ", term, " (", nb_terms(),
+                " terms)." );
+            const auto& energy_term = *terms_collection_.energy_terms()[term];
+            OpenGeodeStochasticStochasticException::check_exception(
+                !energy_term.is_hard_core(), nullptr,
+                OpenGeodeException::TYPE::data, "[Model] Term '",
+                energy_term.name().value_or( "unnamed" ),
+                "' is a hard-core: its parameter cannot be changed." );
+            check_parameter( term, theta );
+            terms_collection_.energy_terms()[term]->set_parameter( theta );
         }
 
         [[nodiscard]] index_t nb_terms() const
@@ -222,7 +307,41 @@ namespace geode
         }
 
     private:
+        void check_parameter( index_t term, double theta ) const
+        {
+            const auto& energy_term = *terms_collection_.energy_terms()[term];
+            const auto name = energy_term.name().value_or( "unnamed" );
+            if( energy_term.is_hard_core() )
+            {
+                OpenGeodeStochasticStochasticException::check_exception(
+                    theta == -std::numeric_limits< double >::infinity(),
+                    nullptr, OpenGeodeException::TYPE::data, "[Model] Term '",
+                    name,
+                    "' is a hard-core: its parameter must stay -inf, not ",
+                    theta, "." );
+                return;
+            }
+            OpenGeodeStochasticStochasticException::check_exception(
+                std::isfinite( theta ), nullptr, OpenGeodeException::TYPE::data,
+                "[Model] Term '", name,
+                "': the parameter theta must be finite, not ", theta, "." );
+            OpenGeodeStochasticStochasticException::check_exception(
+                theta >= std::log( GLOBAL_EPSILON ), nullptr,
+                OpenGeodeException::TYPE::data, "[Model] Term '", name,
+                "': theta = ", theta, " is lower than log( GLOBAL_EPSILON ) = ",
+                std::log( GLOBAL_EPSILON ),
+                ", which would make it a hard-core at construction." );
+            OpenGeodeStochasticStochasticException::check_exception(
+                theta <= 0. || attraction_allowed_[term], nullptr,
+                OpenGeodeException::TYPE::data, "[Model] Attractive term '",
+                name, "' (theta = ", theta,
+                " > 0) is not integrable: its object sets require a hard-core "
+                "interaction (gamma = 0) at a strictly positive distance." );
+        }
+
+    private:
         EnergyTermCollection< ObjectType > terms_collection_;
+        std::vector< bool > attraction_allowed_;
     };
 
     /// Throws if the model is not well defined (not integrable): an attractive
@@ -232,6 +351,17 @@ namespace geode
     /// (Baddeley, Rubak and Turner, 2015).
     opengeode_stochastic_stochastic_api void check_model_integrability(
         const ModelConfig& config );
+
+    namespace detail
+    {
+        /// For each term of the config, true if its parameter may be greater
+        /// than 1 (theta > 0) and keep the model integrable: always for a
+        /// single object term, and for a pairwise term only if all its object
+        /// sets have an intra-set hard-core at a strictly positive distance
+        /// (same rule as check_model_integrability).
+        [[nodiscard]] opengeode_stochastic_stochastic_api std::vector< bool >
+            attraction_allowed( const ModelConfig& config );
+    } // namespace detail
 
     template < typename ObjectType >
     std::unique_ptr< Model< ObjectType > > build_model(
@@ -250,6 +380,6 @@ namespace geode
         }
 
         return std::make_unique< Model< ObjectType > >(
-            std::move( collection ) );
+            std::move( collection ), detail::attraction_allowed( config ) );
     }
 } // namespace geode

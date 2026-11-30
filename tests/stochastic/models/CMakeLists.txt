@@ -73,3 +73,11 @@ add_geode_test(
         OpenGeode::geometry
         ${PROJECT_NAME}::stochastic
 )
+
+add_geode_test(
+    SOURCE "test-model-parameters.cpp"
+    DEPENDENCIES
+        OpenGeode::basic
+        OpenGeode::geometry
+        ${PROJECT_NAME}::stochastic
+)

@@ -1,0 +1,431 @@
+/*
+ * Copyright (c) 2019 - 2026 Geode-solutions
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ *
+ */
+
+#include <cmath>
+#include <limits>
+
+#include <absl/strings/str_cat.h>
+
+#include <geode/basic/range.hpp>
+
+#include <geode/stochastic/applications/fractures.hpp>
+#include <geode/stochastic/sampling/mcmc/helpers/simulation_context.hpp>
+
+// Parameters set after construction: a model whose parameters are changed by
+// set_parameters must give exactly the energies of a model built with these
+// parameters, the Metropolis-Hastings sampler built before must use them, and
+// invalid parameters (hard-core, integrability) must be refused without
+// changing the model.
+namespace
+{
+    constexpr double INF = std::numeric_limits< double >::infinity();
+
+    geode::index_t random_index(
+        geode::RandomEngine& engine, geode::index_t size )
+    {
+        geode::UniformClosedOpen< double > law;
+        law.min_value = 0.;
+        law.max_value = static_cast< double >( size );
+        return static_cast< geode::index_t >(
+            std::floor( engine.sample_uniform( law ) ) );
+    }
+
+    geode::SingleObjectTermConfig density_term(
+        std::string_view name, std::string_view set, double lambda )
+    {
+        geode::SingleObjectTermConfig term;
+        term.term_name = name;
+        term.object_set_names = { std::string{ set } };
+        term.lambda = lambda;
+        term.object_feature = geode::ObjectCountFeatureConfig{};
+        return term;
+    }
+
+    geode::PairwiseTermConfig pairwise_term( std::string_view name,
+        std::string_view set1,
+        std::string_view set2,
+        double gamma,
+        double distance )
+    {
+        geode::PairwiseTermConfig term;
+        term.term_name = name;
+        term.object_set_names_interactions = { { std::string{ set1 },
+            std::string{ set2 } } };
+        term.gamma = gamma;
+        term.interaction_config =
+            geode::EuclideanDistanceCutoffConfig{ distance };
+        return term;
+    }
+
+    /// Terms: density A, hard-core (A,A), attraction (A,A), repulsion (A,B),
+    /// density B. A has a hard-core: its attraction is integrable; B has none.
+    std::vector< double > point_gammas()
+    {
+        // NOLINTNEXTLINE(*-magic-numbers)
+        return { 2., 0., 1.5, 0.5, 1. };
+    }
+
+    geode::SimulationContextConfig< geode::Point2D > point_config(
+        const std::vector< double >& gammas )
+    {
+        // NOLINTBEGIN(*-magic-numbers)
+        geode::SimulationContextConfig< geode::Point2D > config;
+        config.domain.min_point = geode::Point2D{ { 0., 0. } };
+        config.domain.max_point = geode::Point2D{ { 5., 5. } };
+        config.domain.buffer_size = 1.;
+        config.add_set( "A" ).fixed_objects = { geode::Point2D{ { 1., 1. } },
+            geode::Point2D{ { 2.5, 1. } } };
+        config.add_set( "B" ).fixed_objects = { geode::Point2D{
+            { 1.2, 1.3 } } };
+        config.model.terms.emplace_back(
+            density_term( "density_A", "A", gammas[0] ) );
+        config.model.terms.emplace_back(
+            pairwise_term( "hard_core_A", "A", "A", gammas[1], 0.2 ) );
+        config.model.terms.emplace_back(
+            pairwise_term( "attraction_A", "A", "A", gammas[2], 0.5 ) );
+        config.model.terms.emplace_back(
+            pairwise_term( "repulsion_AB", "A", "B", gammas[3], 0.5 ) );
+        config.model.terms.emplace_back(
+            density_term( "density_B", "B", gammas[4] ) );
+        // NOLINTEND(*-magic-numbers)
+        return config;
+    }
+
+    std::vector< double > log_parameters( const std::vector< double >& gammas )
+    {
+        std::vector< double > thetas;
+        for( const auto gamma : gammas )
+        {
+            thetas.push_back( gamma == 0. ? -INF : std::log( gamma ) );
+        }
+        return thetas;
+    }
+
+    template < typename Action >
+    bool throws( Action&& action )
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch( const geode::OpenGeodeException& )
+        {
+            return true;
+        }
+    }
+
+    template < typename ObjectType >
+    std::vector< geode::ObjectId > free_objects(
+        const geode::ObjectSets< ObjectType >& state,
+        const geode::uuid& set_id )
+    {
+        std::vector< geode::ObjectId > objects;
+        for( const auto& object_id : state.get_objects_in_set( set_id ) )
+        {
+            if( !object_id.fixed )
+            {
+                objects.push_back( object_id );
+            }
+        }
+        return objects;
+    }
+
+    void test_parameters_round_trip()
+    {
+        geode::Logger::info( "TEST - PARAMETERS ROUND TRIP" );
+        auto context =
+            geode::build_simulation_context( point_config( point_gammas() ) );
+        auto& model = *context.model;
+        geode::OpenGeodeStochasticStochasticException::test(
+            model.parameters() == log_parameters( point_gammas() ),
+            "[ModelParameters] parameters are not log( gamma )" );
+        const auto energy = model.energy( *context.object_sets );
+        model.set_parameters( model.parameters() );
+        geode::OpenGeodeStochasticStochasticException::test(
+            model.parameters() == log_parameters( point_gammas() )
+                && model.energy( *context.object_sets ) == energy,
+            "[ModelParameters] round trip changed the model" );
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
+    void test_set_parameters_matches_rebuilt_model()
+    {
+        geode::Logger::info( "TEST - SET PARAMETERS MATCHES A REBUILT MODEL" );
+        geode::RandomEngine engine;
+        engine.set_seed( "@model-parameters-rebuilt@" );
+        auto context =
+            geode::build_simulation_context( point_config( point_gammas() ) );
+        // NOLINTNEXTLINE(*-magic-numbers)
+        const std::vector< double > new_gammas{ 3., 0., 1.2, 0.3, 0.7 };
+        context.model->set_parameters( log_parameters( new_gammas ) );
+        const auto rebuilt = geode::build_model< geode::Point2D >(
+            point_config( new_gammas ).model, *context.object_sets,
+            *context.domain );
+        const auto& model = *context.model;
+        auto& state = *context.object_sets;
+        // NOLINTNEXTLINE(*-magic-numbers)
+        for( const auto iteration : geode::Range{ 200 } )
+        {
+            geode_unused( iteration );
+            // NOLINTNEXTLINE(*-magic-numbers)
+            context.mh_sampler->walk( state, engine, 10 );
+            geode::OpenGeodeStochasticStochasticException::test(
+                model.energy( state ) == rebuilt->energy( state ),
+                "[ModelParameters] energy differs from the rebuilt model" );
+            const auto set_index = random_index( engine, 2 );
+            const auto set_id =
+                state.get_set_uuid( set_index == 0 ? "A" : "B" );
+            const auto object =
+                context.set_samplers[set_index]->sample( engine );
+            const geode::ObjectRef< geode::Point2D > object_ref{ object,
+                set_id };
+            geode::OpenGeodeStochasticStochasticException::test(
+                model.delta_energy_add( state, object_ref )
+                    == rebuilt->delta_energy_add( state, object_ref ),
+                "[ModelParameters] delta add differs from the rebuilt model" );
+            const auto objects = free_objects( state, set_id );
+            if( objects.empty() )
+            {
+                continue;
+            }
+            const auto& object_id =
+                objects[random_index( engine, objects.size() )];
+            geode::OpenGeodeStochasticStochasticException::test(
+                model.delta_energy_remove( state, object_id )
+                        == rebuilt->delta_energy_remove( state, object_id )
+                    && model.delta_energy_change( state, object_id, object_ref )
+                           == rebuilt->delta_energy_change(
+                               state, object_id, object_ref ),
+                "[ModelParameters] delta remove or change differs from the "
+                "rebuilt model" );
+        }
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
+    void test_mh_sees_new_parameters()
+    {
+        geode::Logger::info( "TEST - MH SEES THE NEW PARAMETERS" );
+        // NOLINTNEXTLINE(*-magic-numbers)
+        const std::vector< double > new_gammas{ 3., 0., 1.2, 0.3, 0.7 };
+        auto modified =
+            geode::build_simulation_context( point_config( point_gammas() ) );
+        modified.model->set_parameters( log_parameters( new_gammas ) );
+        auto rebuilt =
+            geode::build_simulation_context( point_config( new_gammas ) );
+        geode::RandomEngine engine_modified;
+        engine_modified.set_seed( "@model-parameters-mh@" );
+        geode::RandomEngine engine_rebuilt;
+        engine_rebuilt.set_seed( "@model-parameters-mh@" );
+        // NOLINTBEGIN(*-magic-numbers)
+        modified.mh_sampler->walk(
+            *modified.object_sets, engine_modified, 2000 );
+        rebuilt.mh_sampler->walk( *rebuilt.object_sets, engine_rebuilt, 2000 );
+        // NOLINTEND(*-magic-numbers)
+        geode::OpenGeodeStochasticStochasticException::test(
+            modified.model->observed_statistics( *modified.object_sets )
+                == rebuilt.model->observed_statistics( *rebuilt.object_sets ),
+            "[ModelParameters] the MH sampler does not use the new "
+            "parameters" );
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
+    void test_rejections()
+    {
+        geode::Logger::info( "TEST - INVALID PARAMETERS REJECTED" );
+        auto context =
+            geode::build_simulation_context( point_config( point_gammas() ) );
+        auto& model = *context.model;
+        const auto initial = model.parameters();
+        const auto with = [&initial]( geode::index_t term, double theta ) {
+            auto thetas = initial;
+            thetas[term] = theta;
+            return thetas;
+        };
+        const auto check_refused = [&model, &initial]( bool refused,
+                                       std::string_view message ) {
+            geode::OpenGeodeStochasticStochasticException::test(
+                refused, "[ModelParameters] accepted: ", message );
+            geode::OpenGeodeStochasticStochasticException::test(
+                model.parameters() == initial,
+                "[ModelParameters] parameters changed after refusing: ",
+                message );
+        };
+        const auto nan = std::numeric_limits< double >::quiet_NaN();
+        const auto too_small = std::log( geode::GLOBAL_EPSILON ) - 1.;
+        check_refused( throws( [&model, &initial] {
+            model.set_parameters(
+                absl::MakeConstSpan( initial.data(), initial.size() - 1 ) );
+        } ),
+            "wrong size" );
+        check_refused( throws( [&model, &with] {
+            model.set_parameters( with( 1, 0. ) );
+        } ),
+            "finite value on a hard-core" );
+        check_refused( throws( [&model] {
+            model.set_parameter( 1, 0. );
+        } ),
+            "set_parameter on a hard-core" );
+        for( const auto theta : { nan, INF, -INF, too_small } )
+        {
+            check_refused( throws( [&model, &with, theta] {
+                model.set_parameters( with( 0, theta ) );
+            } ),
+                absl::StrCat( "theta = ", theta, " on a density" ) );
+            check_refused( throws( [&model, theta] {
+                model.set_parameter( 0, theta );
+            } ),
+                absl::StrCat( "set_parameter theta = ", theta ) );
+        }
+        // NOLINTBEGIN(*-magic-numbers)
+        check_refused( throws( [&model, &with] {
+            model.set_parameters( with( 3, 0.1 ) );
+        } ),
+            "attraction between A and B, without hard-core on B" );
+        check_refused( throws( [&model] {
+            model.set_parameter( 3, 0.1 );
+        } ),
+            "set_parameter attraction without hard-core" );
+        // valid except the last term: nothing must be written
+        auto last_invalid = initial;
+        last_invalid[0] = std::log( 4. );
+        last_invalid[2] = std::log( 1.1 );
+        last_invalid[4] = nan;
+        // NOLINTEND(*-magic-numbers)
+        check_refused( throws( [&model, &last_invalid] {
+            model.set_parameters( last_invalid );
+        } ),
+            "only the last term invalid" );
+        check_refused( throws( [&model] {
+            model.set_parameter( 5, 0. );
+        } ),
+            "term index out of range" );
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
+    void test_accepted()
+    {
+        geode::Logger::info( "TEST - VALID PARAMETERS ACCEPTED" );
+        auto context =
+            geode::build_simulation_context( point_config( point_gammas() ) );
+        auto& model = *context.model;
+        // NOLINTBEGIN(*-magic-numbers)
+        model.set_parameter( 2, 0.4 );
+        model.set_parameter( 0, 700. );
+        geode::OpenGeodeStochasticStochasticException::test(
+            model.parameters()[2] == 0.4 && model.parameters()[0] == 700.,
+            "[ModelParameters] valid parameters not set" );
+        const auto energy = model.energy( *context.object_sets );
+        geode::OpenGeodeStochasticStochasticException::test(
+            std::isfinite( energy ),
+            "[ModelParameters] energy not finite with theta = 700: ", energy );
+        geode::RandomEngine engine;
+        engine.set_seed( "@model-parameters-large@" );
+        context.mh_sampler->walk( *context.object_sets, engine, 100 );
+        // NOLINTEND(*-magic-numbers)
+        geode::OpenGeodeStochasticStochasticException::test(
+            !std::isnan( model.energy( *context.object_sets ) ),
+            "[ModelParameters] NaN energy after a walk with theta = 700" );
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
+    void test_fixed_objects_violating_hard_core()
+    {
+        geode::Logger::info( "TEST - FIXED OBJECTS VIOLATING A HARD-CORE" );
+        // NOLINTBEGIN(*-magic-numbers)
+        geode::FractureProcessBuilder fractures;
+        geode::SpatialDomainConfig< 2 > domain;
+        domain.min_point = geode::Point2D{ { 0., 0. } };
+        domain.max_point = geode::Point2D{ { 10., 10. } };
+        domain.buffer_size = 3.;
+        fractures.set_domain( domain );
+        auto& fset = fractures.add_fracture_set(
+            "A", 0.5, std::nullopt, geode::IntensityScope::all_objects );
+        fset.sampler.length.distribution_type =
+            geode::UniformClosed< double >::distribution_type_static();
+        fset.sampler.length.min_value = 1.;
+        fset.sampler.length.max_value = 3.;
+        fset.sampler.azimuth.distribution_type =
+            geode::UniformClosed< double >::distribution_type_static();
+        fset.sampler.azimuth.min_value = 0.;
+        fset.sampler.azimuth.max_value = 180.;
+        // two crossing fixed fractures, forbidden by the spacing hard-core
+        fset.fixed_objects = { geode::Fracture{ geode::Point2D{ { 4., 5. } },
+                                   geode::Point2D{ { 6., 5. } } },
+            geode::Fracture{
+                geode::Point2D{ { 5., 4. } }, geode::Point2D{ { 5., 6. } } } };
+        fractures.add_minimal_spacing( "A", 0. );
+        auto context = fractures.build_simulation_context();
+        auto& model = *context.model;
+        auto& state = *context.object_sets;
+        const auto set_id = state.get_set_uuid( "A" );
+        geode::RandomEngine engine;
+        engine.set_seed( "@model-parameters-fixed-hard-core@" );
+        const auto check_finite_deltas = [&]( std::string_view when ) {
+            geode::OpenGeodeStochasticStochasticException::test(
+                model.energy( state ) == INF,
+                "[ModelParameters] violated hard-core energy not infinite ",
+                when );
+            const auto object = context.set_samplers[0]->sample( engine );
+            const geode::ObjectRef< geode::OwnerSegment2D > object_ref{ object,
+                set_id };
+            const auto delta = model.delta_energy_add( state, object_ref );
+            geode::OpenGeodeStochasticStochasticException::test(
+                !std::isnan( delta ) && delta > -INF,
+                "[ModelParameters] invalid delta with violating fixed "
+                "objects ",
+                when, ": ", delta );
+        };
+        check_finite_deltas( "before set_parameters" );
+        auto thetas = model.parameters();
+        // the round trip keeps the hard-core and the observation term
+        model.set_parameters( thetas );
+        thetas[0] = std::log( 0.8 );
+        model.set_parameters( thetas );
+        // NOLINTEND(*-magic-numbers)
+        check_finite_deltas( "after set_parameters" );
+        geode::OpenGeodeStochasticStochasticException::test(
+            model.parameters() == thetas,
+            "[ModelParameters] fracture parameters not set" );
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+} // namespace
+
+int main()
+{
+    try
+    {
+        geode::OpenGeodeStochasticStochasticLibrary::initialize();
+        test_parameters_round_trip();
+        test_set_parameters_matches_rebuilt_model();
+        test_mh_sees_new_parameters();
+        test_rejections();
+        test_accepted();
+        test_fixed_objects_violating_hard_core();
+        return 0;
+    }
+    catch( ... )
+    {
+        return geode::geode_lippincott();
+    }
+}
