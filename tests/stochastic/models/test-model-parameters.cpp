@@ -32,7 +32,7 @@
 #include <geode/stochastic/sampling/mcmc/helpers/simulation_context.hpp>
 
 // Parameters set after construction: a model whose parameters are changed by
-// set_parameters must give exactly the energies of a model built with these
+// set_thetas must give exactly the energies of a model built with these
 // parameters, the Metropolis-Hastings sampler built before must use them, and
 // invalid parameters (hard-core, integrability) must be refused without
 // changing the model.
@@ -111,7 +111,7 @@ namespace
         return config;
     }
 
-    std::vector< double > log_parameters( const std::vector< double >& gammas )
+    std::vector< double > log_gammas( const std::vector< double >& gammas )
     {
         std::vector< double > thetas;
         for( const auto gamma : gammas )
@@ -158,12 +158,21 @@ namespace
             geode::build_simulation_context( point_config( point_gammas() ) );
         auto& model = *context.model;
         geode::OpenGeodeStochasticStochasticException::test(
-            model.parameters() == log_parameters( point_gammas() ),
+            model.thetas() == log_gammas( point_gammas() ),
             "[ModelParameters] parameters are not log( gamma )" );
+        // A has a hard-core, B has none
+        const std::vector< bool > attraction{ true, true, true, false, true };
+        for( const auto term : geode::Indices{ attraction } )
+        {
+            geode::OpenGeodeStochasticStochasticException::test(
+                model.terms().energy_terms()[term]->attraction_allowed()
+                    == attraction[term],
+                "[ModelParameters] wrong attraction flag on term ", term );
+        }
         const auto energy = model.energy( *context.object_sets );
-        model.set_parameters( model.parameters() );
+        model.set_thetas( model.thetas() );
         geode::OpenGeodeStochasticStochasticException::test(
-            model.parameters() == log_parameters( point_gammas() )
+            model.thetas() == log_gammas( point_gammas() )
                 && model.energy( *context.object_sets ) == energy,
             "[ModelParameters] round trip changed the model" );
         geode::Logger::info( "--> SUCCESS!" );
@@ -178,7 +187,7 @@ namespace
             geode::build_simulation_context( point_config( point_gammas() ) );
         // NOLINTNEXTLINE(*-magic-numbers)
         const std::vector< double > new_gammas{ 3., 0., 1.2, 0.3, 0.7 };
-        context.model->set_parameters( log_parameters( new_gammas ) );
+        context.model->set_thetas( log_gammas( new_gammas ) );
         const auto rebuilt = geode::build_model< geode::Point2D >(
             point_config( new_gammas ).model, *context.object_sets,
             *context.domain );
@@ -230,7 +239,7 @@ namespace
         const std::vector< double > new_gammas{ 3., 0., 1.2, 0.3, 0.7 };
         auto modified =
             geode::build_simulation_context( point_config( point_gammas() ) );
-        modified.model->set_parameters( log_parameters( new_gammas ) );
+        modified.model->set_thetas( log_gammas( new_gammas ) );
         auto rebuilt =
             geode::build_simulation_context( point_config( new_gammas ) );
         geode::RandomEngine engine_modified;
@@ -256,7 +265,7 @@ namespace
         auto context =
             geode::build_simulation_context( point_config( point_gammas() ) );
         auto& model = *context.model;
-        const auto initial = model.parameters();
+        const auto initial = model.thetas();
         const auto with = [&initial]( geode::index_t term, double theta ) {
             auto thetas = initial;
             thetas[term] = theta;
@@ -267,45 +276,45 @@ namespace
             geode::OpenGeodeStochasticStochasticException::test(
                 refused, "[ModelParameters] accepted: ", message );
             geode::OpenGeodeStochasticStochasticException::test(
-                model.parameters() == initial,
+                model.thetas() == initial,
                 "[ModelParameters] parameters changed after refusing: ",
                 message );
         };
         const auto nan = std::numeric_limits< double >::quiet_NaN();
         const auto too_small = std::log( geode::GLOBAL_EPSILON ) - 1.;
         check_refused( throws( [&model, &initial] {
-            model.set_parameters(
+            model.set_thetas(
                 absl::MakeConstSpan( initial.data(), initial.size() - 1 ) );
         } ),
             "wrong size" );
         check_refused( throws( [&model, &with] {
-            model.set_parameters( with( 1, 0. ) );
+            model.set_thetas( with( 1, 0. ) );
         } ),
             "finite value on a hard-core" );
         check_refused( throws( [&model] {
-            model.set_parameter( 1, 0. );
+            model.set_theta( 1, 0. );
         } ),
-            "set_parameter on a hard-core" );
+            "set_theta on a hard-core" );
         for( const auto theta : { nan, INF, -INF, too_small } )
         {
             check_refused( throws( [&model, &with, theta] {
-                model.set_parameters( with( 0, theta ) );
+                model.set_thetas( with( 0, theta ) );
             } ),
                 absl::StrCat( "theta = ", theta, " on a density" ) );
             check_refused( throws( [&model, theta] {
-                model.set_parameter( 0, theta );
+                model.set_theta( 0, theta );
             } ),
-                absl::StrCat( "set_parameter theta = ", theta ) );
+                absl::StrCat( "set_theta theta = ", theta ) );
         }
         // NOLINTBEGIN(*-magic-numbers)
         check_refused( throws( [&model, &with] {
-            model.set_parameters( with( 3, 0.1 ) );
+            model.set_thetas( with( 3, 0.1 ) );
         } ),
             "attraction between A and B, without hard-core on B" );
         check_refused( throws( [&model] {
-            model.set_parameter( 3, 0.1 );
+            model.set_theta( 3, 0.1 );
         } ),
-            "set_parameter attraction without hard-core" );
+            "set_theta attraction without hard-core" );
         // valid except the last term: nothing must be written
         auto last_invalid = initial;
         last_invalid[0] = std::log( 4. );
@@ -313,11 +322,11 @@ namespace
         last_invalid[4] = nan;
         // NOLINTEND(*-magic-numbers)
         check_refused( throws( [&model, &last_invalid] {
-            model.set_parameters( last_invalid );
+            model.set_thetas( last_invalid );
         } ),
             "only the last term invalid" );
         check_refused( throws( [&model] {
-            model.set_parameter( 5, 0. );
+            model.set_theta( 5, 0. );
         } ),
             "term index out of range" );
         geode::Logger::info( "--> SUCCESS!" );
@@ -330,10 +339,10 @@ namespace
             geode::build_simulation_context( point_config( point_gammas() ) );
         auto& model = *context.model;
         // NOLINTBEGIN(*-magic-numbers)
-        model.set_parameter( 2, 0.4 );
-        model.set_parameter( 0, 700. );
+        model.set_theta( 2, 0.4 );
+        model.set_theta( 0, 700. );
         geode::OpenGeodeStochasticStochasticException::test(
-            model.parameters()[2] == 0.4 && model.parameters()[0] == 700.,
+            model.thetas()[2] == 0.4 && model.thetas()[0] == 700.,
             "[ModelParameters] valid parameters not set" );
         const auto energy = model.energy( *context.object_sets );
         geode::OpenGeodeStochasticStochasticException::test(
@@ -409,16 +418,16 @@ namespace
                 model.delta_energy_change( state, objects.front(), object_ref ),
                 "change", when );
         };
-        check_finite_deltas( "before set_parameters" );
-        auto thetas = model.parameters();
+        check_finite_deltas( "before set_thetas" );
+        auto thetas = model.thetas();
         // the round trip keeps the hard-core and the observation term
-        model.set_parameters( thetas );
+        model.set_thetas( thetas );
         thetas[0] = std::log( 0.8 );
-        model.set_parameters( thetas );
+        model.set_thetas( thetas );
         // NOLINTEND(*-magic-numbers)
-        check_finite_deltas( "after set_parameters" );
+        check_finite_deltas( "after set_thetas" );
         geode::OpenGeodeStochasticStochasticException::test(
-            model.parameters() == thetas,
+            model.thetas() == thetas,
             "[ModelParameters] fracture parameters not set" );
         geode::Logger::info( "--> SUCCESS!" );
     }
@@ -474,12 +483,12 @@ namespace
         geode::OpenGeodeStochasticStochasticException::test(
             std::isfinite( energy ),
             "[ModelParameters] fracture energy not finite: ", energy );
-        modified.model->set_parameters( modified.model->parameters() );
+        modified.model->set_thetas( modified.model->thetas() );
         geode::OpenGeodeStochasticStochasticException::test(
             modified.model->energy( *modified.object_sets ) == energy,
             "[ModelParameters] fracture round trip changed the energy" );
         // the parameters of the rebuilt model, observation terms included
-        modified.model->set_parameters( rebuilt.model->parameters() );
+        modified.model->set_thetas( rebuilt.model->thetas() );
         geode::RandomEngine engine_modified;
         engine_modified.set_seed( "@model-parameters-fractures@" );
         geode::RandomEngine engine_rebuilt;

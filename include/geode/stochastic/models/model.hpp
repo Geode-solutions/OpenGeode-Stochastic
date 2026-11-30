@@ -83,6 +83,25 @@ namespace geode
         std::vector< EnergyTermConfig > terms;
     };
 
+    /// Throws if the model is not well defined (not integrable): an attractive
+    /// pairwise term (gamma > 1) requires each of its object sets to have an
+    /// intra-set hard-core (gamma = 0) at a strictly positive distance.
+    /// Without it, the Strauss model with gamma > 1 is not integrable
+    /// (Baddeley, Rubak and Turner, 2015).
+    opengeode_stochastic_stochastic_api void check_model_integrability(
+        const ModelConfig& config );
+
+    namespace detail
+    {
+        /// For each term of the config, true if its parameter may be greater
+        /// than 1 (theta > 0) and keep the model integrable: always for a
+        /// single object term, and for a pairwise term only if all its object
+        /// sets have an intra-set hard-core at a strictly positive distance
+        /// (same rule as check_model_integrability).
+        [[nodiscard]] opengeode_stochastic_stochastic_api std::vector< bool >
+            attraction_allowed( const ModelConfig& config );
+    } // namespace detail
+
     template < typename ObjectType >
     class Model
     {
@@ -92,90 +111,83 @@ namespace geode
         Model() = delete;
         ~Model() = default;
 
-        /// attraction_allowed tells, for each term, if its parameter may be
-        /// positive (gamma > 1) and keep the model integrable (see
-        /// detail::attraction_allowed).
-        Model( EnergyTermCollection< ObjectType >&& energy_terms,
-            std::vector< bool > attraction_allowed )
-            : terms_collection_( std::move( energy_terms ) ),
-              attraction_allowed_( std::move( attraction_allowed ) )
+        /// Builds the terms of the config. Throws if the model is not
+        /// integrable (see check_model_integrability).
+        Model( const ModelConfig& config,
+            const ObjectSets< ObjectType >& object_sets,
+            const SpatialDomain< ObjectType::dim >& domain )
         {
-            OpenGeodeStochasticStochasticException::check_exception(
-                attraction_allowed_.size() == terms_collection_.size(), nullptr,
-                OpenGeodeException::TYPE::data,
-                "[Model] One attraction flag per term is expected: ",
-                attraction_allowed_.size(), " for ", terms_collection_.size(),
-                " terms." );
-            for( const auto term : Range{ nb_terms() } )
+            check_model_integrability( config );
+            const auto attraction = detail::attraction_allowed( config );
+            for( const auto term : Indices{ config.terms } )
             {
-                const auto& energy_term =
-                    terms_collection_.energy_terms()[term];
+                auto energy_term = build_energy_term< ObjectType >(
+                    config.terms[term], object_sets, domain );
+                energy_term->allow_attraction( attraction[term] );
                 if( !energy_term->is_hard_core() )
                 {
-                    check_parameter( term, energy_term->parameter() );
+                    check_theta( *energy_term, energy_term->theta() );
                 }
+                terms_collection_.add_energy_term( std::move( energy_term ) );
             }
         }
 
         /// Parameters of the terms in the canonical space, in the order of the
         /// terms: theta = log( gamma ), -infinity for a hard-core term.
-        [[nodiscard]] std::vector< double > parameters() const
+        [[nodiscard]] std::vector< double > thetas() const
         {
-            std::vector< double > thetas;
-            thetas.reserve( nb_terms() );
-            for( const auto& term : terms_collection_.energy_terms() )
-            {
-                thetas.push_back( term->parameter() );
-            }
-            return thetas;
+            return values_per_term( []( const EnergyTerm< ObjectType >& term ) {
+                return term.theta();
+            } );
         }
 
         /*!
          * Changes the parameters of all the terms, given in the order of the
-         * terms (see parameters()). All of them are checked before any is
+         * terms (see thetas()). All of them are checked before any is
          * written: if one is refused, the model is unchanged. A hard-core term
          * keeps -infinity; any other term needs a finite theta, at least
          * log( GLOBAL_EPSILON ) (lower parameters make a hard-core at
-         * construction), and at most 0 if its attraction is not integrable.
+         * construction), and at most 0 if its attraction is not integrable
+         * (see EnergyTerm::attraction_allowed).
          * The model is read-only during a simulation: change it between two
          * simulations, never while a sampler walks in another thread.
          * Known limit: the energy weight of a segment length term is the whole
          * length, so a positive theta with an unbounded length law (no
          * max_value) gives a non integrable model. It is not refused here.
          */
-        void set_parameters( absl::Span< const double > thetas )
+        void set_thetas( absl::Span< const double > thetas )
         {
             OpenGeodeStochasticStochasticException::check_exception(
                 thetas.size() == nb_terms(), nullptr,
                 OpenGeodeException::TYPE::data, "[Model] ", thetas.size(),
                 " parameters given for ", nb_terms(), " terms." );
+            const auto& energy_terms = terms_collection_.energy_terms();
             for( const auto term : Range{ nb_terms() } )
             {
-                check_parameter( term, thetas[term] );
+                check_theta( *energy_terms[term], thetas[term] );
             }
             for( const auto term : Range{ nb_terms() } )
             {
-                terms_collection_.energy_terms()[term]->set_parameter(
-                    thetas[term] );
+                energy_terms[term]->set_theta( thetas[term] );
             }
         }
 
-        /// Changes the parameter of one term, with the rules of
-        /// set_parameters. A hard-core term cannot be changed.
-        void set_parameter( index_t term, double theta )
+        /// Changes the parameter of one term, with the rules of set_thetas.
+        /// A hard-core term cannot be changed.
+        void set_theta( index_t term, double theta )
         {
             OpenGeodeStochasticStochasticException::check_exception(
                 term < nb_terms(), nullptr, OpenGeodeException::TYPE::data,
                 "[Model] Unknown term index ", term, " (", nb_terms(),
                 " terms)." );
-            const auto& energy_term = *terms_collection_.energy_terms()[term];
+            auto& energy_term = *terms_collection_.energy_terms()[term];
             OpenGeodeStochasticStochasticException::check_exception(
                 !energy_term.is_hard_core(), nullptr,
                 OpenGeodeException::TYPE::data, "[Model] Term '",
                 energy_term.name().value_or( "unnamed" ),
                 "' is a hard-core: its parameter cannot be changed." );
-            check_parameter( term, theta );
-            terms_collection_.energy_terms()[term]->set_parameter( theta );
+            check_theta( energy_term, theta );
+            energy_term.set_theta( theta );
         }
 
         [[nodiscard]] index_t nb_terms() const
@@ -198,36 +210,30 @@ namespace geode
         [[nodiscard]] double energy(
             const ObjectSets< ObjectType >& state ) const
         {
-            double energy = 0.0;
-            for( const auto& term : terms_collection_.energy_terms() )
-            {
-                energy += term->energy( state );
-            }
-            return energy;
+            return sum_over_terms(
+                [&state]( const EnergyTerm< ObjectType >& term ) {
+                    return term.energy( state );
+                } );
         }
 
         [[nodiscard]] double delta_energy_add(
             const ObjectSets< ObjectType >& state,
             const ObjectRef< ObjectType >& new_object ) const
         {
-            double energy = 0.0;
-            for( const auto& term : terms_collection_.energy_terms() )
-            {
-                energy += term->delta_energy_add( state, new_object );
-            }
-            return energy;
+            return sum_over_terms(
+                [&state, &new_object]( const EnergyTerm< ObjectType >& term ) {
+                    return term.delta_energy_add( state, new_object );
+                } );
         }
 
         [[nodiscard]] double delta_energy_remove(
             const ObjectSets< ObjectType >& state,
             const ObjectId& object_id ) const
         {
-            double energy = 0.0;
-            for( const auto& term : terms_collection_.energy_terms() )
-            {
-                energy += term->delta_energy_remove( state, object_id );
-            }
-            return energy;
+            return sum_over_terms(
+                [&state, &object_id]( const EnergyTerm< ObjectType >& term ) {
+                    return term.delta_energy_remove( state, object_id );
+                } );
         }
 
         [[nodiscard]] double delta_energy_change(
@@ -235,13 +241,11 @@ namespace geode
             const ObjectId& old_object_id,
             const ObjectRef< ObjectType >& new_object ) const
         {
-            double energy = 0.0;
-            for( const auto& term : terms_collection_.energy_terms() )
-            {
-                energy += term->delta_energy_change(
+            return sum_over_terms( [&state, &old_object_id, &new_object](
+                                       const EnergyTerm< ObjectType >& term ) {
+                return term.delta_energy_change(
                     state, old_object_id, new_object );
-            }
-            return energy;
+            } );
         }
 
         /// Statistics observed in the domain, one per term, in the order of
@@ -249,14 +253,10 @@ namespace geode
         [[nodiscard]] std::vector< double > observed_statistics(
             const ObjectSets< ObjectType >& state ) const
         {
-            std::vector< double > statistic_values;
-            statistic_values.reserve( terms_collection_.size() );
-            for( const auto& term : terms_collection_.energy_terms() )
-            {
-                statistic_values.emplace_back(
-                    term->observed_statistic( state ) );
-            }
-            return statistic_values;
+            return values_per_term(
+                [&state]( const EnergyTerm< ObjectType >& term ) {
+                    return term.observed_statistic( state );
+                } );
         }
 
         [[nodiscard]] double observed_statistic(
@@ -272,14 +272,10 @@ namespace geode
         [[nodiscard]] std::vector< double > energy_statistics(
             const ObjectSets< ObjectType >& state ) const
         {
-            std::vector< double > statistic_values;
-            statistic_values.reserve( terms_collection_.size() );
-            for( const auto& term : terms_collection_.energy_terms() )
-            {
-                statistic_values.emplace_back(
-                    term->energy_statistic( state ) );
-            }
-            return statistic_values;
+            return values_per_term(
+                [&state]( const EnergyTerm< ObjectType >& term ) {
+                    return term.energy_statistic( state );
+                } );
         }
 
         [[nodiscard]] std::string term_name( const uuid& term_uuid ) const
@@ -307,9 +303,33 @@ namespace geode
         }
 
     private:
-        void check_parameter( index_t term, double theta ) const
+        template < typename TermValue >
+        [[nodiscard]] double sum_over_terms( const TermValue& term_value ) const
         {
-            const auto& energy_term = *terms_collection_.energy_terms()[term];
+            double sum = 0.0;
+            for( const auto& term : terms_collection_.energy_terms() )
+            {
+                sum += term_value( *term );
+            }
+            return sum;
+        }
+
+        template < typename TermValue >
+        [[nodiscard]] std::vector< double > values_per_term(
+            const TermValue& term_value ) const
+        {
+            std::vector< double > values;
+            values.reserve( terms_collection_.size() );
+            for( const auto& term : terms_collection_.energy_terms() )
+            {
+                values.push_back( term_value( *term ) );
+            }
+            return values;
+        }
+
+        static void check_theta(
+            const EnergyTerm< ObjectType >& energy_term, double theta )
+        {
             const auto name = energy_term.name().value_or( "unnamed" );
             if( energy_term.is_hard_core() )
             {
@@ -332,7 +352,7 @@ namespace geode
                 std::log( GLOBAL_EPSILON ),
                 ", which would make it a hard-core at construction." );
             OpenGeodeStochasticStochasticException::check_exception(
-                theta <= 0. || attraction_allowed_[term], nullptr,
+                theta <= 0. || energy_term.attraction_allowed(), nullptr,
                 OpenGeodeException::TYPE::data, "[Model] Attractive term '",
                 name, "' (theta = ", theta,
                 " > 0) is not integrable: its object sets require a hard-core "
@@ -341,27 +361,7 @@ namespace geode
 
     private:
         EnergyTermCollection< ObjectType > terms_collection_;
-        std::vector< bool > attraction_allowed_;
     };
-
-    /// Throws if the model is not well defined (not integrable): an attractive
-    /// pairwise term (gamma > 1) requires each of its object sets to have an
-    /// intra-set hard-core (gamma = 0) at a strictly positive distance.
-    /// Without it, the Strauss model with gamma > 1 is not integrable
-    /// (Baddeley, Rubak and Turner, 2015).
-    opengeode_stochastic_stochastic_api void check_model_integrability(
-        const ModelConfig& config );
-
-    namespace detail
-    {
-        /// For each term of the config, true if its parameter may be greater
-        /// than 1 (theta > 0) and keep the model integrable: always for a
-        /// single object term, and for a pairwise term only if all its object
-        /// sets have an intra-set hard-core at a strictly positive distance
-        /// (same rule as check_model_integrability).
-        [[nodiscard]] opengeode_stochastic_stochastic_api std::vector< bool >
-            attraction_allowed( const ModelConfig& config );
-    } // namespace detail
 
     template < typename ObjectType >
     std::unique_ptr< Model< ObjectType > > build_model(
@@ -369,17 +369,7 @@ namespace geode
         const ObjectSets< ObjectType >& object_sets,
         const SpatialDomain< ObjectType::dim >& domain )
     {
-        check_model_integrability( config );
-
-        EnergyTermCollection< ObjectType > collection;
-
-        for( const auto& term_cfg : config.terms )
-        {
-            collection.add_energy_term( build_energy_term< ObjectType >(
-                term_cfg, object_sets, domain ) );
-        }
-
         return std::make_unique< Model< ObjectType > >(
-            std::move( collection ), detail::attraction_allowed( config ) );
+            config, object_sets, domain );
     }
 } // namespace geode

@@ -44,7 +44,8 @@ namespace geode
     class EnergyTerm : public Identifier
     {
         OPENGEODE_DISABLE_COPY_AND_MOVE( EnergyTerm );
-        // the model is the only one to change the parameter, once validated
+        // the model is the only one to change the parameter, once validated,
+        // and to tell if the term may be attractive
         friend class Model< ObjectType >;
 
     public:
@@ -78,7 +79,7 @@ namespace geode
 
         /// Parameter in the canonical space: theta = log( gamma ), -infinity
         /// for a hard-core term.
-        [[nodiscard]] double parameter() const
+        [[nodiscard]] double theta() const
         {
             return theta_;
         }
@@ -86,6 +87,14 @@ namespace geode
         [[nodiscard]] bool is_hard_core() const
         {
             return hard_core_;
+        }
+
+        /// True if theta may be positive (gamma > 1) and keep the model
+        /// integrable. Set by the model, which knows the other terms (see
+        /// detail::attraction_allowed); false for a term outside a model.
+        [[nodiscard]] bool attraction_allowed() const
+        {
+            return attraction_allowed_;
         }
 
         [[nodiscard]] const std::vector< uuid >& impacted_set_ids() const
@@ -154,7 +163,7 @@ namespace geode
             auto message =
                 absl::StrCat( "Term : ", name().value_or( id().string() ),
                     "; uuid: ", id().string(),
-                    " parameter value: ", std::exp( theta_ ), " applyied on ",
+                    " parameter value: ", std::exp( theta_ ), " applied on ",
                     impacted_set_ids_.size(), " object subsets -->" );
             for( const auto& set_id : impacted_set_ids_ )
             {
@@ -191,9 +200,14 @@ namespace geode
         }
 
     private:
-        void set_parameter( double theta )
+        void set_theta( double theta )
         {
             theta_ = theta;
+        }
+
+        void allow_attraction( bool allowed )
+        {
+            attraction_allowed_ = allowed;
         }
 
         [[nodiscard]] double contribution( double statistic ) const
@@ -209,6 +223,7 @@ namespace geode
     private:
         double theta_;
         bool hard_core_;
+        bool attraction_allowed_{ false };
         std::vector< uuid > impacted_set_ids_;
         const SpatialDomain< ObjectType::dim >& domain_;
     };
