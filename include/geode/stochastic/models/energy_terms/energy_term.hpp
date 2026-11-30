@@ -32,53 +32,8 @@
 
 #include <geode/stochastic/spatial/spatial_domain.hpp>
 
-#include <optional>
-
-namespace geode::detail
-{
-    struct EnergyScale
-    {
-        explicit EnergyScale( double param )
-        {
-            OpenGeodeStochasticStochasticException::check_exception(
-                param >= 0., nullptr, OpenGeodeException::TYPE::data,
-                "[EnergyTerm] Model parameter cannot be "
-                "negative." );
-
-            if( param >= geode::GLOBAL_EPSILON )
-            {
-                value_ = -std::log( param ); // store log-space parameter
-            }
-            // else value = std::nullopt → special case: param == 0
-        }
-
-        /// Compute energy contribution for a given statistic multiplier
-        [[nodiscard]] double contribution( double multiplier ) const
-        {
-            if( value_ )
-            {
-                return value_.value() * multiplier;
-            }
-            // Hard constraint: param == 0
-            return ( multiplier > 0 )
-                       ? std::numeric_limits< double >::infinity()
-                       : 0.0;
-        }
-
-        /// Return original parameter (gamma)
-        [[nodiscard]] double parameter() const
-        {
-            if( value_ )
-            {
-                return std::exp( -value_.value() );
-            }
-            return 0.;
-        }
-
-    private:
-        std::optional< double > value_; // empty if param == 0 (hardcore)
-    };
-} // namespace geode::detail
+#include <cmath>
+#include <limits>
 
 namespace geode
 {
@@ -88,14 +43,23 @@ namespace geode
         OPENGEODE_DISABLE_COPY_AND_MOVE( EnergyTerm );
 
     public:
+        /// gamma is the parameter of the term, in the user space: the energy
+        /// is -log( gamma ) times the energy statistic. gamma below
+        /// GLOBAL_EPSILON makes the term a hard-core constraint: any
+        /// configuration with a positive energy statistic is forbidden.
         explicit EnergyTerm( std::string_view name,
-            double param,
+            double gamma,
             std::vector< uuid >&& impacted_set_ids,
             const SpatialDomain< ObjectType::dim >& domain )
-            : energy_scale_{ param },
-              impacted_set_ids_{ std::move( impacted_set_ids ) },
+            : impacted_set_ids_{ std::move( impacted_set_ids ) },
               domain_( domain )
         {
+            OpenGeodeStochasticStochasticException::check_exception(
+                gamma >= 0., nullptr, OpenGeodeException::TYPE::data,
+                "[EnergyTerm] Model parameter cannot be negative." );
+            hard_core_ = gamma < GLOBAL_EPSILON;
+            theta_ = hard_core_ ? -std::numeric_limits< double >::infinity()
+                                : std::log( gamma );
             absl::c_sort( impacted_set_ids_ );
             impacted_set_ids_.erase( std::unique( impacted_set_ids_.begin(),
                                          impacted_set_ids_.end() ),
@@ -107,9 +71,16 @@ namespace geode
 
         virtual ~EnergyTerm() = default;
 
+        /// Parameter in the canonical space: theta = log( gamma ), -infinity
+        /// for a hard-core term.
         [[nodiscard]] double parameter() const
         {
-            return energy_scale_.parameter();
+            return theta_;
+        }
+
+        [[nodiscard]] bool is_hard_core() const
+        {
+            return hard_core_;
         }
 
         [[nodiscard]] const std::vector< uuid >& impacted_set_ids() const
@@ -117,39 +88,69 @@ namespace geode
             return impacted_set_ids_;
         }
 
-        /// Energy contribution for a given statistic multiplier
-        [[nodiscard]] double contribution( double multiplier ) const
-        {
-            return energy_scale_.contribution( multiplier );
-        }
-
-        [[nodiscard]] virtual double total_log(
+        /// Energy statistic of the whole configuration, over the extended
+        /// domain: the statistic multiplied by the parameter in the energy.
+        [[nodiscard]] virtual double energy_statistic(
             const ObjectSets< ObjectType >& state ) const = 0;
 
-        [[nodiscard]] virtual double delta_log_add(
+        /// Statistic observed in the domain, compared with the data.
+        [[nodiscard]] virtual double observed_statistic(
+            const ObjectSets< ObjectType >& state ) const = 0;
+
+        /// Variations of the energy statistic for a birth, a death or a
+        /// change of a free object.
+        [[nodiscard]] virtual double delta_add(
             const ObjectSets< ObjectType >& state,
             const ObjectRef< ObjectType >& new_object ) const = 0;
 
-        [[nodiscard]] virtual double delta_log_remove(
+        [[nodiscard]] virtual double delta_remove(
             const ObjectSets< ObjectType >& state,
             const ObjectId& object_id ) const = 0;
 
-        [[nodiscard]] virtual double delta_log_change(
+        [[nodiscard]] virtual double delta_change(
             const ObjectSets< ObjectType >& state,
             const ObjectId& old_object_id,
             const ObjectRef< ObjectType >& new_object ) const = 0;
 
-        [[nodiscard]] virtual double statistic(
-            const ObjectSets< ObjectType >& state ) const = 0;
+        /// Energy of the term: -theta * energy statistic, +infinity for a
+        /// violated hard-core. Written once for all the terms: the derived
+        /// terms only give statistics.
+        [[nodiscard]] double energy(
+            const ObjectSets< ObjectType >& state ) const
+        {
+            return contribution( energy_statistic( state ) );
+        }
+
+        [[nodiscard]] double delta_energy_add(
+            const ObjectSets< ObjectType >& state,
+            const ObjectRef< ObjectType >& new_object ) const
+        {
+            return contribution( delta_add( state, new_object ) );
+        }
+
+        [[nodiscard]] double delta_energy_remove(
+            const ObjectSets< ObjectType >& state,
+            const ObjectId& object_id ) const
+        {
+            return contribution( delta_remove( state, object_id ) );
+        }
+
+        [[nodiscard]] double delta_energy_change(
+            const ObjectSets< ObjectType >& state,
+            const ObjectId& old_object_id,
+            const ObjectRef< ObjectType >& new_object ) const
+        {
+            return contribution(
+                delta_change( state, old_object_id, new_object ) );
+        }
 
         [[nodiscard]] std::string string() const
         {
             auto message =
                 absl::StrCat( "Term : ", name().value_or( id().string() ),
                     "; uuid: ", id().string(),
-                    " parameter value: ", energy_scale_.parameter(),
-                    " applyied on ", impacted_set_ids_.size(),
-                    " object subsets -->" );
+                    " parameter value: ", std::exp( theta_ ), " applyied on ",
+                    impacted_set_ids_.size(), " object subsets -->" );
             for( const auto& set_id : impacted_set_ids_ )
             {
                 absl::StrAppend( &message, "\t", set_id.string() );
@@ -185,7 +186,19 @@ namespace geode
         }
 
     private:
-        detail::EnergyScale energy_scale_;
+        [[nodiscard]] double contribution( double statistic ) const
+        {
+            if( hard_core_ )
+            {
+                return statistic > 0 ? std::numeric_limits< double >::infinity()
+                                     : 0.0;
+            }
+            return -theta_ * statistic;
+        }
+
+    private:
+        double theta_;
+        bool hard_core_;
         std::vector< uuid > impacted_set_ids_;
         const SpatialDomain< ObjectType::dim >& domain_;
     };

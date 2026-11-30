@@ -113,8 +113,8 @@ namespace geode
                 context_.mh_sampler->walk( *context_.object_sets, engine,
                     config.metropolis_hasting_steps );
 
-                const auto stats =
-                    context_.model->compute_statistics( *context_.object_sets );
+                const auto stats = context_.model->observed_statistics(
+                    *context_.object_sets );
                 stats_monitor.add_realization( stats );
 
                 if( printer )

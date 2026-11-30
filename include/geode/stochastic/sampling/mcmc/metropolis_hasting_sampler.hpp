@@ -36,13 +36,12 @@ namespace geode
         undecided
     };
 
-    template < typename ObjectType >
     struct StepResult
     {
         MH_DECISION decision{ MH_DECISION::undecided };
         MOVE_TYPE move_type{ MOVE_TYPE::invalid };
         double log_accept{ -std::numeric_limits< double >::infinity() };
-        double delta_log_energy{ 0.0 };
+        double delta_energy{ 0.0 };
     };
 
     template < typename ObjectType >
@@ -59,7 +58,7 @@ namespace geode
                 "[MetropolisHastings] Proposal kernel is not defined." );
         }
 
-        StepResult< ObjectType > step(
+        StepResult step(
             ObjectSets< ObjectType >& state, RandomEngine& engine ) const
         {
             Proposal< ObjectType > proposal =
@@ -77,7 +76,7 @@ namespace geode
             {
                 return change_step( proposal, state, engine );
             }
-            return StepResult< ObjectType >{};
+            return StepResult{};
         }
 
         void walk( ObjectSets< ObjectType >& state,
@@ -146,19 +145,18 @@ namespace geode
         }
 
         template < typename ApplyMove >
-        StepResult< ObjectType > accept_or_reject(
-            Proposal< ObjectType >& proposal,
+        StepResult accept_or_reject( Proposal< ObjectType >& proposal,
             ObjectSets< ObjectType >& state,
             RandomEngine& engine,
-            const double delta_log_energy,
+            const double delta_energy,
             const ApplyMove& apply_move ) const
         {
             const auto& proposed_move = proposal.proposed_move;
-            StepResult< ObjectType > step_result;
+            StepResult step_result;
             step_result.move_type = proposed_move.type;
-            step_result.delta_log_energy = delta_log_energy;
+            step_result.delta_energy = delta_energy;
             step_result.log_accept = compute_log_accept(
-                delta_log_energy, proposed_move.proposal_probabilities );
+                delta_energy, proposed_move.proposal_probabilities );
 
             double log_u = engine.sample_log();
             step_result.decision = ( log_u < step_result.log_accept )
@@ -171,14 +169,14 @@ namespace geode
             return step_result;
         }
 
-        StepResult< ObjectType > birth_step( Proposal< ObjectType >& proposal,
+        StepResult birth_step( Proposal< ObjectType >& proposal,
             ObjectSets< ObjectType >& state,
             RandomEngine& engine ) const
         {
             const auto new_object = proposal.new_object();
-            const auto delta_log_energy =
-                model_.energy().delta_log_add( state, new_object );
-            return accept_or_reject( proposal, state, engine, delta_log_energy,
+            const auto delta_energy =
+                model_.delta_energy_add( state, new_object );
+            return accept_or_reject( proposal, state, engine, delta_energy,
                 []( auto& cur_state, auto& accepted_proposal ) {
                     cur_state.add_object(
                         std::move( accepted_proposal.proposed_move.new_object
@@ -187,29 +185,29 @@ namespace geode
                 } );
         };
 
-        StepResult< ObjectType > death_step( Proposal< ObjectType >& proposal,
+        StepResult death_step( Proposal< ObjectType >& proposal,
             ObjectSets< ObjectType >& state,
             RandomEngine& engine ) const
         {
             const auto old_object_id = proposal.old_object_id();
-            const auto delta_log_energy =
-                model_.energy().delta_log_remove( state, old_object_id );
-            return accept_or_reject( proposal, state, engine, delta_log_energy,
+            const auto delta_energy =
+                model_.delta_energy_remove( state, old_object_id );
+            return accept_or_reject( proposal, state, engine, delta_energy,
                 []( auto& cur_state, auto& accepted_proposal ) {
                     cur_state.remove_free_object(
                         accepted_proposal.old_object_id() );
                 } );
         };
 
-        StepResult< ObjectType > change_step( Proposal< ObjectType >& proposal,
+        StepResult change_step( Proposal< ObjectType >& proposal,
             ObjectSets< ObjectType >& state,
             RandomEngine& engine ) const
         {
             const auto new_object = proposal.new_object();
             const auto old_object_id = proposal.old_object_id();
-            const auto delta_log_energy = model_.energy().delta_log_change(
-                state, old_object_id, new_object );
-            return accept_or_reject( proposal, state, engine, delta_log_energy,
+            const auto delta_energy =
+                model_.delta_energy_change( state, old_object_id, new_object );
+            return accept_or_reject( proposal, state, engine, delta_energy,
                 []( auto& cur_state, auto& accepted_proposal ) {
                     cur_state.update_free_object(
                         accepted_proposal.old_object_id(),

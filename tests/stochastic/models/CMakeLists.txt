@@ -19,7 +19,7 @@
 # SOFTWARE.
 
 add_geode_test(
-    SOURCE "energy_terms/test-density-term.cpp"
+    SOURCE "energy_terms/test-single-object-term-count.cpp"
     DEPENDENCIES
         OpenGeode::basic
         OpenGeode::geometry
@@ -27,7 +27,7 @@ add_geode_test(
 )
 
 add_geode_test(
-    SOURCE "energy_terms/test-intensity-term.cpp"
+    SOURCE "energy_terms/test-single-object-term-length.cpp"
     DEPENDENCIES
         OpenGeode::basic
         OpenGeode::geometry
@@ -57,22 +57,6 @@ add_geode_test(
         OpenGeode::geometry
         ${PROJECT_NAME}::stochastic
 )
-
-#add_geode_test(
-#    SOURCE "energy_terms/test-gibbs-energy.cpp"
-#    DEPENDENCIES
-#        OpenGeode::basic
-#        OpenGeode::geometry
-#        ${PROJECT_NAME}::stochastic
-#)
-
-#add_geode_test(
-#    SOURCE "energy_term-collection.cpp"
-#    DEPENDENCIES
-#        OpenGeode::basic
-#        OpenGeode::geometry
-#        ${PROJECT_NAME}::stochastic
-#)
 
 add_geode_test(
     SOURCE "pairwise_interactions/test-pairwise-interactions.cpp"

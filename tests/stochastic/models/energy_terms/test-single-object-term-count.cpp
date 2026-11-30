@@ -70,61 +70,64 @@ namespace
                           : std::numeric_limits< double >::infinity() );
         double expected_remove = ( lambda > 0. ? -neg_log_lambda : 0. );
 
-        // --- Total log: all the objects of the extended domain (2 in the
+        // --- Energy: all the objects of the extended domain (2 in the
         // VOI + 1 in the buffer)
         double expected_total =
             ( lambda > 0. ? neg_log_lambda * 3.
                           : std::numeric_limits< double >::infinity() );
-        double total = term->total_log( pattern );
+        double total = term->energy( pattern );
         geode::OpenGeodeStochasticStochasticException::test(
-            total == expected_total, "[DensityTerm] total_log wrong" );
+            total == expected_total, "[DensityTerm] energy wrong" );
 
         // --- Statistic: only the objects anchored in the VOI
         geode::OpenGeodeStochasticStochasticException::test(
-            term->statistic( pattern ) == 2., "[DensityTerm] statistic wrong" );
+            term->observed_statistic( pattern ) == 2.,
+            "[DensityTerm] statistic wrong" );
 
         // --- Delta add inside VOI
         geode::Point2D p_inside{ { 0.5, 0.5 } };
         geode::ObjectRef< geode::Point2D > ref_inside{ p_inside, set_id };
-        double delta = term->delta_log_add( pattern, ref_inside );
+        double delta = term->delta_energy_add( pattern, ref_inside );
         geode::OpenGeodeStochasticStochasticException::test(
             delta == expected_add,
-            "[DensityTerm] delta_log_add inside VOI wrong" );
+            "[DensityTerm] delta_energy_add inside VOI wrong" );
 
         // --- Delta add in buffer (outside VOI)
         geode::Point2D p_buffer{ { 1.3, 0.0 } };
         geode::ObjectRef< geode::Point2D > ref_buffer{ p_buffer, set_id };
-        delta = term->delta_log_add( pattern, ref_buffer );
+        delta = term->delta_energy_add( pattern, ref_buffer );
         geode::OpenGeodeStochasticStochasticException::test(
             delta == expected_add,
-            "[DensityTerm] delta_log_add outside VOI wrong, delta ", delta );
+            "[DensityTerm] delta_energy_add outside VOI wrong, delta ", delta );
 
         // --- Delta remove anchored object
         geode::ObjectId obj_id{ 0, false, set_id };
-        delta = term->delta_log_remove( pattern, obj_id );
+        delta = term->delta_energy_remove( pattern, obj_id );
         geode::OpenGeodeStochasticStochasticException::test(
-            delta == expected_remove, "[DensityTerm] delta_log_remove wrong" );
+            delta == expected_remove,
+            "[DensityTerm] delta_energy_remove wrong" );
 
         // --- Delta change anchored → buffer
         geode::ObjectRef< geode::Point2D > new_buffer{ p_buffer, set_id };
-        delta = term->delta_log_change( pattern, obj_id, new_buffer );
+        delta = term->delta_energy_change( pattern, obj_id, new_buffer );
         geode::OpenGeodeStochasticStochasticException::test( delta == 0.,
-            "[DensityTerm] delta_log_change anchored → buffer wrong, delta",
+            "[DensityTerm] delta_energy_change anchored → buffer wrong, delta",
             delta );
 
         // --- Delta change anchored → anchored
         geode::Point2D p_anchored{ { 0.1, 0.1 } };
         geode::ObjectRef< geode::Point2D > new_anchored{ p_anchored, set_id };
-        delta = term->delta_log_change( pattern, obj_id, new_anchored );
+        delta = term->delta_energy_change( pattern, obj_id, new_anchored );
         geode::OpenGeodeStochasticStochasticException::test( delta == 0,
-            "[DensityTerm] delta_log_change anchored → anchored wrong, delta ",
+            "[DensityTerm] delta_energy_change anchored → anchored wrong, "
+            "delta ",
             delta );
 
         // --- Delta change buffer → anchored
         geode::ObjectId buffer_id{ 2, false, set_id };
-        delta = term->delta_log_change( pattern, buffer_id, ref_inside );
+        delta = term->delta_energy_change( pattern, buffer_id, ref_inside );
         geode::OpenGeodeStochasticStochasticException::test( delta == 0,
-            "[DensityTerm] delta_log_change buffer → anchored wrong, delta ",
+            "[DensityTerm] delta_energy_change buffer → anchored wrong, delta ",
             delta );
     }
 } // namespace

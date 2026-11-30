@@ -36,8 +36,6 @@
 #include <geode/stochastic/models/energy_terms/energy_term_builder.hpp>
 #include <geode/stochastic/models/energy_terms/energy_term_config.hpp>
 
-#include <geode/stochastic/models/gibbs_energy.hpp>
-
 #include <geode/stochastic/spatial/object_sets.hpp>
 #include <geode/stochastic/spatial/spatial_domain.hpp>
 namespace geode
@@ -91,8 +89,7 @@ namespace geode
         ~Model() = default;
 
         explicit Model( EnergyTermCollection< ObjectType >&& energy_terms )
-            : terms_collection_( std::move( energy_terms ) ),
-              energy_{ terms_collection_ }
+            : terms_collection_( std::move( energy_terms ) )
         {
         }
 
@@ -111,28 +108,93 @@ namespace geode
             return terms_collection_.get_term_index( term_uuid );
         }
 
-        [[nodiscard]] const GibbsEnergy< ObjectType >& energy() const
+        /// Energy of the configuration: sum of the term energies, in the
+        /// order of the terms.
+        [[nodiscard]] double energy(
+            const ObjectSets< ObjectType >& state ) const
         {
-            return energy_;
+            double energy = 0.0;
+            for( const auto& term : terms_collection_.energy_terms() )
+            {
+                energy += term->energy( state );
+            }
+            return energy;
         }
 
-        [[nodiscard]] std::vector< double > compute_statistics(
+        [[nodiscard]] double delta_energy_add(
+            const ObjectSets< ObjectType >& state,
+            const ObjectRef< ObjectType >& new_object ) const
+        {
+            double energy = 0.0;
+            for( const auto& term : terms_collection_.energy_terms() )
+            {
+                energy += term->delta_energy_add( state, new_object );
+            }
+            return energy;
+        }
+
+        [[nodiscard]] double delta_energy_remove(
+            const ObjectSets< ObjectType >& state,
+            const ObjectId& object_id ) const
+        {
+            double energy = 0.0;
+            for( const auto& term : terms_collection_.energy_terms() )
+            {
+                energy += term->delta_energy_remove( state, object_id );
+            }
+            return energy;
+        }
+
+        [[nodiscard]] double delta_energy_change(
+            const ObjectSets< ObjectType >& state,
+            const ObjectId& old_object_id,
+            const ObjectRef< ObjectType >& new_object ) const
+        {
+            double energy = 0.0;
+            for( const auto& term : terms_collection_.energy_terms() )
+            {
+                energy += term->delta_energy_change(
+                    state, old_object_id, new_object );
+            }
+            return energy;
+        }
+
+        /// Statistics observed in the domain, one per term, in the order of
+        /// the terms: the values compared with the data.
+        [[nodiscard]] std::vector< double > observed_statistics(
             const ObjectSets< ObjectType >& state ) const
         {
             std::vector< double > statistic_values;
             statistic_values.reserve( terms_collection_.size() );
             for( const auto& term : terms_collection_.energy_terms() )
             {
-                statistic_values.emplace_back( term->statistic( state ) );
+                statistic_values.emplace_back(
+                    term->observed_statistic( state ) );
             }
             return statistic_values;
         }
 
-        [[nodiscard]] double compute_statistic(
+        [[nodiscard]] double observed_statistic(
             const ObjectSets< ObjectType >& state, const uuid& term_uuid ) const
         {
-            const auto& term = terms_collection_.get( term_uuid );
-            return term.statistic( state );
+            return terms_collection_.get( term_uuid )
+                .observed_statistic( state );
+        }
+
+        /// Energy statistics over the extended domain, one per term, in the
+        /// order of the terms: the statistics multiplied by the parameters in
+        /// the energy.
+        [[nodiscard]] std::vector< double > energy_statistics(
+            const ObjectSets< ObjectType >& state ) const
+        {
+            std::vector< double > statistic_values;
+            statistic_values.reserve( terms_collection_.size() );
+            for( const auto& term : terms_collection_.energy_terms() )
+            {
+                statistic_values.emplace_back(
+                    term->energy_statistic( state ) );
+            }
+            return statistic_values;
         }
 
         [[nodiscard]] std::string term_name( const uuid& term_uuid ) const
@@ -161,7 +223,6 @@ namespace geode
 
     private:
         EnergyTermCollection< ObjectType > terms_collection_;
-        GibbsEnergy< ObjectType > energy_;
     };
 
     /// Throws if the model is not well defined (not integrable): an attractive

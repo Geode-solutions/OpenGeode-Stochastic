@@ -51,8 +51,8 @@ namespace geode
         }
 
         /// Energy of the whole configuration: all the pairs of the extended
-        /// domain interact (consistent with the delta_log_* functions).
-        [[nodiscard]] double total_log(
+        /// domain interact (consistent with the delta_* functions).
+        [[nodiscard]] double energy_statistic(
             const ObjectSets< ObjectType >& state ) const final
         {
             double interaction_weight = 0.0;
@@ -62,11 +62,10 @@ namespace geode
                         accumulate_interactions_with_neighbors(
                             obj_id, state, InteractionScope::extended_domain );
                 } );
-            return this->contribution( interaction_weight );
+            return interaction_weight;
         }
 
-        [[nodiscard]] double delta_log_add(
-            const ObjectSets< ObjectType >& state,
+        [[nodiscard]] double delta_add( const ObjectSets< ObjectType >& state,
             const ObjectRef< ObjectType >& new_object ) const final
         {
             if( !this->is_impacted_set( new_object.set_id ) )
@@ -75,10 +74,10 @@ namespace geode
             }
             auto delta = compute_local_interactions_with_neighbors(
                 new_object, std::nullopt, state );
-            return this->contribution( delta );
+            return delta;
         }
 
-        [[nodiscard]] double delta_log_remove(
+        [[nodiscard]] double delta_remove(
             const ObjectSets< ObjectType >& state,
             const ObjectId& object_id ) const override
         {
@@ -90,10 +89,10 @@ namespace geode
                 object_id.set_id };
             auto delta = compute_local_interactions_with_neighbors(
                 old_object, object_id, state );
-            return this->contribution( -delta );
+            return -delta;
         }
 
-        [[nodiscard]] double delta_log_change(
+        [[nodiscard]] double delta_change(
             const ObjectSets< ObjectType >& state,
             const ObjectId& old_object_id,
             const ObjectRef< ObjectType >& new_object ) const override
@@ -106,7 +105,7 @@ namespace geode
             auto delta_old = compute_local_interactions_with_neighbors(
                 old_object, old_object_id, state );
             auto delta = delta_new - delta_old;
-            return this->contribution( delta );
+            return delta;
         }
 
         /// Interactions observed in the domain: pairs of the extended domain
@@ -114,7 +113,7 @@ namespace geode
         /// segments) is inside the domain, wherever the objects are anchored.
         /// This rule belongs to the term: the interactions only give the
         /// energy weight and the location of a pair.
-        [[nodiscard]] double statistic(
+        [[nodiscard]] double observed_statistic(
             const ObjectSets< ObjectType >& state ) const override
         {
             double sum = 0.0;

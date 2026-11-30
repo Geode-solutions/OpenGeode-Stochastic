@@ -48,7 +48,8 @@
 // - every pair whose interaction is not null is found by
 //   ObjectSets::neighbors, for the objects of the state and for proposed
 //   objects;
-// - the PairwiseTerm counts each interacting pair once: total_log, statistic
+// - the PairwiseTerm counts each interacting pair once: energy statistic,
+// observed statistic
 //   and the deltas of the operations match the brute force counts.
 // The first set interacts with both sets, the second set does not interact
 // with itself.
@@ -212,10 +213,8 @@ namespace
             check_missed_pairs( object_ref, std::nullopt );
             if( operation == 0 || nb_free_objects == 0 )
             {
-                check_value( "delta_log_add",
-                    term_->delta_log_add( sets_, object_ref ),
-                    term_->contribution(
-                        count_interactions( object_ref, std::nullopt ) ) );
+                check_value( "delta_add", term_->delta_add( sets_, object_ref ),
+                    count_interactions( object_ref, std::nullopt ) );
                 sets_.add_object( std::move( object ), set_id, false );
                 return;
             }
@@ -231,15 +230,14 @@ namespace
             {
                 const auto new_count =
                     count_interactions( object_ref, object_id );
-                check_value( "delta_log_change",
-                    term_->delta_log_change( sets_, object_id, object_ref ),
-                    term_->contribution( new_count - old_count ) );
+                check_value( "delta_change",
+                    term_->delta_change( sets_, object_id, object_ref ),
+                    new_count - old_count );
                 sets_.update_free_object( object_id, std::move( object ) );
                 return;
             }
-            check_value( "delta_log_remove",
-                term_->delta_log_remove( sets_, object_id ),
-                term_->contribution( -old_count ) );
+            check_value( "delta_remove",
+                term_->delta_remove( sets_, object_id ), -old_count );
             sets_.remove_free_object( object_id );
         }
 
@@ -309,7 +307,8 @@ namespace
             }
         }
 
-        /// Neighbors of each object, total_log and statistic of the state
+        /// Neighbors of each object, energy and observed statistics of the
+        /// state
         void check_state()
         {
             const auto object_ids = sets_.get_all_object();
@@ -340,10 +339,10 @@ namespace
                     }
                 }
             }
-            check_value( "total_log", term_->total_log( sets_ ),
-                term_->contribution( nb_pairs ) );
-            check_value(
-                "statistic", term_->statistic( sets_ ), nb_pairs_in_domain );
+            check_value( "energy_statistic", term_->energy_statistic( sets_ ),
+                nb_pairs );
+            check_value( "statistic", term_->observed_statistic( sets_ ),
+                nb_pairs_in_domain );
         }
 
     private:

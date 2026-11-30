@@ -21,6 +21,10 @@
  *
  */
 
+#include <absl/strings/str_cat.h>
+
+#include <geode/basic/range.hpp>
+
 #include <geode/stochastic/applications/fractures.hpp>
 #include <geode/stochastic/applications/strauss_process.hpp>
 
@@ -54,20 +58,47 @@ namespace
             " but total energy variation = ", after - before );
     }
 
+    /// The variation of each term energy statistic must equal its delta,
+    /// whatever its parameter.
+    void check_statistic_deltas( const std::vector< double >& before,
+        const std::vector< double >& after,
+        const std::vector< double >& deltas,
+        std::string_view operation )
+    {
+        for( const auto term : geode::Indices{ deltas } )
+        {
+            check_delta( before[term], after[term], deltas[term],
+                absl::StrCat( operation, " statistic of term ", term ) );
+        }
+    }
+
+    template < typename ObjectType, typename TermDelta >
+    std::vector< double > term_deltas(
+        const geode::Model< ObjectType >& model, TermDelta&& term_delta )
+    {
+        std::vector< double > deltas;
+        for( const auto& term : model.terms().energy_terms() )
+        {
+            deltas.push_back( term_delta( *term ) );
+        }
+        return deltas;
+    }
+
     template < typename ObjectType >
     void check_energy_consistency( geode::RandomEngine& engine,
         geode::SimulationContext< ObjectType >& context,
         const std::vector< std::string >& set_names )
     {
         auto& state = *context.object_sets;
-        const auto& energy = context.model->energy();
+        const auto& model = *context.model;
         for( const auto operation : geode::Range{ NB_OPERATIONS } )
         {
             geode_unused( operation );
             const auto set_index = random_index( engine, set_names.size() );
             const auto set_id = state.get_set_uuid( set_names[set_index] );
             const auto& sampler = *context.set_samplers[set_index];
-            const auto before = energy.total_log_energy( state );
+            const auto before = model.energy( state );
+            const auto statistics_before = model.energy_statistics( state );
             // only the free objects can be removed or changed
             std::vector< geode::ObjectId > objects;
             for( const auto& object_id : state.get_objects_in_set( set_id ) )
@@ -82,30 +113,48 @@ namespace
             if( objects.empty() || engine.sample_bernoulli( 0.5 ) )
             {
                 auto object = sampler.sample( engine );
-                const auto delta = energy.delta_log_add(
-                    state, geode::ObjectRef< ObjectType >{ object, set_id } );
+                const geode::ObjectRef< ObjectType > object_ref{ object,
+                    set_id };
+                const auto delta = model.delta_energy_add( state, object_ref );
+                const auto deltas = term_deltas(
+                    model, [&state, &object_ref]( const auto& term ) {
+                        return term.delta_add( state, object_ref );
+                    } );
                 state.add_object( std::move( object ), set_id, false );
-                check_delta(
-                    before, energy.total_log_energy( state ), delta, "add" );
+                check_delta( before, model.energy( state ), delta, "add" );
+                check_statistic_deltas( statistics_before,
+                    model.energy_statistics( state ), deltas, "add" );
                 continue;
             }
             const auto& object_id =
                 objects[random_index( engine, objects.size() )];
             if( engine.sample_bernoulli( 0.5 ) )
             {
-                const auto delta = energy.delta_log_remove( state, object_id );
+                const auto delta =
+                    model.delta_energy_remove( state, object_id );
+                const auto deltas = term_deltas(
+                    model, [&state, &object_id]( const auto& term ) {
+                        return term.delta_remove( state, object_id );
+                    } );
                 state.remove_free_object( object_id );
-                check_delta(
-                    before, energy.total_log_energy( state ), delta, "remove" );
+                check_delta( before, model.energy( state ), delta, "remove" );
+                check_statistic_deltas( statistics_before,
+                    model.energy_statistics( state ), deltas, "remove" );
                 continue;
             }
             auto object =
                 sampler.change( state.get_object( object_id ), engine );
-            const auto delta = energy.delta_log_change( state, object_id,
-                geode::ObjectRef< ObjectType >{ object, set_id } );
+            const geode::ObjectRef< ObjectType > object_ref{ object, set_id };
+            const auto delta =
+                model.delta_energy_change( state, object_id, object_ref );
+            const auto deltas = term_deltas(
+                model, [&state, &object_id, &object_ref]( const auto& term ) {
+                    return term.delta_change( state, object_id, object_ref );
+                } );
             state.update_free_object( object_id, std::move( object ) );
-            check_delta(
-                before, energy.total_log_energy( state ), delta, "change" );
+            check_delta( before, model.energy( state ), delta, "change" );
+            check_statistic_deltas( statistics_before,
+                model.energy_statistics( state ), deltas, "change" );
         }
     }
 

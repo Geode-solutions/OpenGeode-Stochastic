@@ -80,7 +80,6 @@ add_geode_library(
         "models/energy_terms/energy_term_config.hpp"
         "models/energy_terms/energy_term_builder.hpp"
         "models/energy_term_collection.hpp"
-        "models/gibbs_energy.hpp"
         "models/model.hpp"
         "sampling/mcmc/proposal/classical_proposals.hpp"
         "sampling/mcmc/proposal/moves.hpp"
