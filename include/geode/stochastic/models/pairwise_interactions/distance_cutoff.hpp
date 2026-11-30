@@ -77,8 +77,9 @@ namespace geode
 
         [[nodiscard]] double neighborhood_searching_distance() const override;
 
-        /// Middle of the closest points (intersection point for crossing
-        /// segments)
+        /// Middle of the two closest points, one on each object (the
+        /// intersection point for crossing segments): the same location
+        /// whatever the order of the objects
         [[nodiscard]] Point< Type::dim > location(
             const ObjectRef< Type >& object_a,
             const ObjectRef< Type >& object_b ) const override;
