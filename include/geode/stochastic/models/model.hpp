@@ -116,6 +116,13 @@ namespace geode
             attraction_allowed( const ModelConfig& config );
     } // namespace detail
 
+    /// Interval of the valid parameters theta of a term (bounds included).
+    struct ThetaBounds
+    {
+        double min;
+        double max;
+    };
+
     template < typename ObjectType >
     class Model
     {
@@ -153,6 +160,26 @@ namespace geode
             return values_per_term( []( const EnergyTerm< ObjectType >& term ) {
                 return term.theta();
             } );
+        }
+
+        /*!
+         * Valid parameters of each term, in the order of the terms: the single
+         * source of the rules of set_thetas and of the prior box of an
+         * inference. A hard-core term is fixed at -infinity ({-inf, -inf});
+         * any other term takes a finite theta, at most 0 if its attraction is
+         * not integrable (see EnergyTerm::attraction_allowed), with no upper
+         * bound otherwise. The lower bound -infinity is excluded (theta must
+         * be finite).
+         */
+        [[nodiscard]] std::vector< ThetaBounds > theta_bounds() const
+        {
+            std::vector< ThetaBounds > bounds;
+            bounds.reserve( nb_terms() );
+            for( const auto& term : terms_collection_.energy_terms() )
+            {
+                bounds.push_back( term_bounds( *term ) );
+            }
+            return bounds;
         }
 
         /*!
@@ -369,6 +396,18 @@ namespace geode
             return values;
         }
 
+        static ThetaBounds term_bounds(
+            const EnergyTerm< ObjectType >& energy_term )
+        {
+            constexpr auto infinity = std::numeric_limits< double >::infinity();
+            if( energy_term.is_hard_core() )
+            {
+                return { -infinity, -infinity };
+            }
+            return { -infinity,
+                energy_term.attraction_allowed() ? infinity : 0. };
+        }
+
         static void check_theta(
             const EnergyTerm< ObjectType >& energy_term, double theta )
         {
@@ -388,7 +427,7 @@ namespace geode
                 "[Model] Term '", name,
                 "': the parameter theta must be finite, not ", theta, "." );
             check_attraction(
-                energy_term, theta, energy_term.attraction_allowed() );
+                energy_term, theta, term_bounds( energy_term ).max > 0. );
         }
 
         static void check_attraction(
