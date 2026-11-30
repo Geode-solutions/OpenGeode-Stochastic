@@ -24,7 +24,7 @@
 
 #include <variant>
 
-#include <geode/stochastic/spatial/pairwise_interactions/distance_cutoff.hpp>
+#include <geode/stochastic/models/pairwise_interactions/distance_cutoff.hpp>
 
 namespace geode
 {

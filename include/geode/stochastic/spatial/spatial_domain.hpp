@@ -118,7 +118,7 @@ namespace geode
     };
 
     /// Share of an object counted in the domain, the statistic of
-    /// ObjectInDomainFeature. A point counts 1 if it is in the closed domain.
+    /// ObjectCountFeature. A point counts 1 if it is in the closed domain.
     template < typename ObjectType >
     struct SpatialDomainChecker
     {

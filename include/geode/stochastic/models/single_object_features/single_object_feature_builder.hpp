@@ -26,26 +26,25 @@
 
 #include <geode/stochastic/common.hpp>
 
-#include <geode/stochastic/spatial/single_object_features/segment_length_feature.hpp>
-#include <geode/stochastic/spatial/single_object_features/single_object_feature_config.hpp>
+#include <geode/stochastic/models/single_object_features/segment_length_feature.hpp>
+#include <geode/stochastic/models/single_object_features/single_object_feature_config.hpp>
 
 namespace geode
 {
     template < typename ObjectType >
     std::unique_ptr< SingleObjectFeature< ObjectType > >
-        build_single_object_feature_impl(
-            const ObjectInDomainFeatureConfig& cfg )
+        build_single_object_feature_impl( const ObjectCountFeatureConfig& cfg )
     {
         geode_unused( cfg );
-        return std::make_unique< ObjectInDomainFeature< ObjectType > >();
+        return std::make_unique< ObjectCountFeature< ObjectType > >();
     };
 
     template < typename ObjectType >
     std::unique_ptr< SingleObjectFeature< ObjectType > >
         build_single_object_feature_impl(
-            const ObjectTouchingDomainFeatureConfig& /*unused*/ )
+            const ObjectObservableFeatureConfig& /*unused*/ )
     {
-        return std::make_unique< ObjectTouchingDomainFeature< ObjectType > >();
+        return std::make_unique< ObjectObservableFeature< ObjectType > >();
     };
 
     template < typename ObjectType >

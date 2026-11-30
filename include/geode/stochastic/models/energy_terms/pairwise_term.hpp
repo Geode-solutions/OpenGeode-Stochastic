@@ -25,8 +25,8 @@
 #include <absl/container/flat_hash_map.h>
 
 #include <geode/basic/range.hpp>
+#include <geode/stochastic/models/pairwise_interactions/distance_cutoff.hpp>
 #include <geode/stochastic/spatial/object_sets.hpp>
-#include <geode/stochastic/spatial/pairwise_interactions/distance_cutoff.hpp>
 
 #include <geode/stochastic/models/energy_terms/energy_term.hpp>
 
@@ -112,6 +112,8 @@ namespace geode
         /// Interactions observed in the domain: pairs of the extended domain
         /// whose interaction location (e.g. the intersection point of two
         /// segments) is inside the domain, wherever the objects are anchored.
+        /// This rule belongs to the term: the interactions only give the
+        /// energy weight and the location of a pair.
         [[nodiscard]] double statistic(
             const ObjectSets< ObjectType >& state ) const override
         {
@@ -156,7 +158,7 @@ namespace geode
                 ObjectRef< ObjectType > neigh_object{
                     state.get_object( neigh_id ), neigh_id.set_id
                 };
-                sum += interaction_->evaluate( object_ref, neigh_object );
+                sum += interaction_->energy_weight( object_ref, neigh_object );
             }
             return sum;
         }
@@ -192,7 +194,7 @@ namespace geode
                     state.get_object( neigh_id ), neigh_id.set_id
                 };
                 const auto weight =
-                    interaction_->evaluate( object_ref, neigh_object );
+                    interaction_->energy_weight( object_ref, neigh_object );
                 if( weight == 0.
                     || ( scope == InteractionScope::domain
                          && !this->domain().contains( interaction_->location(

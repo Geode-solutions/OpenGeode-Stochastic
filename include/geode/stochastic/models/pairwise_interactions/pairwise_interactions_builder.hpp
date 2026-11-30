@@ -24,7 +24,7 @@
 
 #include <geode/stochastic/common.hpp>
 
-#include <geode/stochastic/spatial/pairwise_interactions/pairwise_interactions_config.hpp>
+#include <geode/stochastic/models/pairwise_interactions/pairwise_interactions_config.hpp>
 #include <variant>
 
 namespace geode

@@ -37,14 +37,14 @@
 #include <geode/stochastic/models/energy_terms/pairwise_term.hpp>
 #include <geode/stochastic/models/energy_terms/single_object_term.hpp>
 
+#include <geode/stochastic/models/single_object_features/single_object_feature.hpp>
+#include <geode/stochastic/models/single_object_features/single_object_feature_builder.hpp>
+#include <geode/stochastic/models/single_object_features/single_object_feature_config.hpp>
 #include <geode/stochastic/spatial/object_sets.hpp>
-#include <geode/stochastic/spatial/single_object_features/single_object_feature.hpp>
-#include <geode/stochastic/spatial/single_object_features/single_object_feature_builder.hpp>
-#include <geode/stochastic/spatial/single_object_features/single_object_feature_config.hpp>
 
-#include <geode/stochastic/spatial/pairwise_interactions/pairwise_interactions.hpp>
-#include <geode/stochastic/spatial/pairwise_interactions/pairwise_interactions_builder.hpp>
-#include <geode/stochastic/spatial/pairwise_interactions/pairwise_interactions_config.hpp>
+#include <geode/stochastic/models/pairwise_interactions/pairwise_interactions.hpp>
+#include <geode/stochastic/models/pairwise_interactions/pairwise_interactions_builder.hpp>
+#include <geode/stochastic/models/pairwise_interactions/pairwise_interactions_config.hpp>
 #include <geode/stochastic/spatial/spatial_domain.hpp>
 
 namespace geode

@@ -36,10 +36,10 @@
 #include <geode/geometry/point.hpp>
 
 #include <geode/stochastic/models/energy_terms/pairwise_term.hpp>
+#include <geode/stochastic/models/pairwise_interactions/distance_cutoff.hpp>
 #include <geode/stochastic/sampling/random_engine.hpp>
 #include <geode/stochastic/spatial/object_helpers.hpp>
 #include <geode/stochastic/spatial/object_sets.hpp>
-#include <geode/stochastic/spatial/pairwise_interactions/distance_cutoff.hpp>
 #include <geode/stochastic/spatial/spatial_domain.hpp>
 
 // Neighbor search in the contexts of the pairwise terms, compared to a brute
@@ -265,7 +265,7 @@ namespace
                 {
                     continue;
                 }
-                count += interaction_.evaluate( object_ref,
+                count += interaction_.energy_weight( object_ref,
                     { sets_.get_object( other_id ), other_id.set_id } );
             }
             return count;
@@ -296,7 +296,7 @@ namespace
                 const geode::ObjectRef< Type > other_ref{
                     sets_.get_object( other_id ), other_id.set_id
                 };
-                if( interaction_.evaluate( object_ref, other_ref ) <= 0. )
+                if( interaction_.energy_weight( object_ref, other_ref ) <= 0. )
                 {
                     continue;
                 }
@@ -327,7 +327,8 @@ namespace
                         sets_.get_object( object_ids[b] ), object_ids[b].set_id
                     };
                     if( !are_adjacent( object_a.set_id, object_b.set_id )
-                        || interaction_.evaluate( object_a, object_b ) <= 0. )
+                        || interaction_.energy_weight( object_a, object_b )
+                               <= 0. )
                     {
                         continue;
                     }

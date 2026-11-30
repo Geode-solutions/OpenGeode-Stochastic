@@ -73,7 +73,7 @@ namespace geode
             context_cfg_.model.unique_term_name( absl::StrCat( name, "_p20" ) );
         density.object_set_names = { std::string( name ) };
         density.lambda = p20;
-        density.object_feature = ObjectInDomainFeatureConfig{};
+        density.object_feature = ObjectCountFeatureConfig{};
         if( expected_count )
         {
             expected_stats_.push_back(

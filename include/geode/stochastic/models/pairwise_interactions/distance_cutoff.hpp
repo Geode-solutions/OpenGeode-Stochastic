@@ -29,9 +29,9 @@
 #include <geode/geometry/distance.hpp>
 #include <geode/geometry/point.hpp>
 
+#include <geode/stochastic/models/pairwise_interactions/pairwise_interactions.hpp>
 #include <geode/stochastic/spatial/object_helpers.hpp>
 #include <geode/stochastic/spatial/object_sets.hpp>
-#include <geode/stochastic/spatial/pairwise_interactions/pairwise_interactions.hpp>
 
 namespace geode
 {
@@ -55,8 +55,7 @@ namespace geode
             const ObjectRef< Type >& object_a,
             const ObjectRef< Type >& object_b ) const override;
 
-    protected:
-        [[nodiscard]] double compute( const ObjectRef< Type >& object_a,
+        [[nodiscard]] double energy_weight( const ObjectRef< Type >& object_a,
             const ObjectRef< Type >& object_b ) const override;
 
     private:
@@ -84,8 +83,7 @@ namespace geode
             const ObjectRef< Type >& object_a,
             const ObjectRef< Type >& object_b ) const override;
 
-    protected:
-        [[nodiscard]] double compute( const ObjectRef< Type >& object_a,
+        [[nodiscard]] double energy_weight( const ObjectRef< Type >& object_a,
             const ObjectRef< Type >& object_b ) const override;
 
     private:

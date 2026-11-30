@@ -24,8 +24,8 @@
 #include <geode/stochastic/models/energy_terms/energy_term_builder.hpp>
 #include <geode/stochastic/models/energy_terms/energy_term_config.hpp>
 
+#include <geode/stochastic/models/single_object_features/single_object_feature_config.hpp>
 #include <geode/stochastic/spatial/object_sets.hpp>
-#include <geode/stochastic/spatial/single_object_features/single_object_feature_config.hpp>
 #include <geode/stochastic/spatial/spatial_domain.hpp>
 namespace
 {

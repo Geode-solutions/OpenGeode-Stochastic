@@ -22,7 +22,7 @@
  *
  */
 
-#include <geode/stochastic/spatial/single_object_features/segment_length_feature.hpp>
+#include <geode/stochastic/models/single_object_features/segment_length_feature.hpp>
 
 #include <geode/stochastic/spatial/object_sets.hpp>
 
@@ -104,7 +104,7 @@ namespace geode
     {
     }
 
-    double SegmentLengthInsideBoxFeature::evaluate(
+    double SegmentLengthInsideBoxFeature::energy_weight(
         const OwnerSegment2D& segment,
         const SpatialDomain< 2 >& /*domain*/ ) const
     {
@@ -112,7 +112,7 @@ namespace geode
         return inv_length_ * length;
     }
 
-    double SegmentLengthInsideBoxFeature::evaluate_inside_domain(
+    double SegmentLengthInsideBoxFeature::observed_weight(
         const OwnerSegment2D& segment, const SpatialDomain< 2 >& domain ) const
     {
         auto seg_extremities = segment.vertices();

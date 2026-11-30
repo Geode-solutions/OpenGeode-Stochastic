@@ -67,7 +67,7 @@ namespace geode
     /// config.sets, whose density lambda
     /// counts all the objects (IntensityScope::all_objects): a single object
     /// term with parameter 1 - p on the objects touching the domain
-    /// (ObjectTouchingDomainFeature). Throws if lambda * A is lower than the
+    /// (ObjectObservableFeature). Throws if lambda * A is lower than the
     /// number of fixed objects within the length law touching the domain. If
     /// they are equal, the free objects cannot touch the domain.
     template < typename ObjectType >

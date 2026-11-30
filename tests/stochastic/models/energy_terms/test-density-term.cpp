@@ -23,7 +23,7 @@
 #include <geode/stochastic/models/energy_terms/energy_term_builder.hpp>
 #include <geode/stochastic/models/energy_terms/energy_term_config.hpp>
 
-#include <geode/stochastic/spatial/single_object_features/single_object_feature_config.hpp>
+#include <geode/stochastic/models/single_object_features/single_object_feature_config.hpp>
 
 #include <geode/geometry/point.hpp>
 #include <geode/stochastic/spatial/object_sets.hpp>
@@ -140,7 +140,7 @@ int main()
         auto set_id = init_object_set( pattern );
         auto domain = init_domain();
         geode::SingleObjectTermConfig term_config;
-        geode::ObjectInDomainFeatureConfig object_density;
+        geode::ObjectCountFeatureConfig object_density;
 
         term_config.term_name = "density";
         term_config.object_set_names = { set_name };
@@ -173,7 +173,7 @@ int main()
         term_config.term_name = "zero";
         term_config.object_set_names = { set_name };
         term_config.lambda = -geode::GLOBAL_EPSILON;
-        term_config.object_feature = geode::ObjectInDomainFeatureConfig{};
+        term_config.object_feature = geode::ObjectCountFeatureConfig{};
 
         auto term = geode::build_energy_term< geode::Point2D >(
             term_config, pattern, domain );

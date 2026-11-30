@@ -26,7 +26,7 @@
 #include <geode/stochastic/models/energy_terms/energy_term_config.hpp>
 #include <geode/stochastic/models/energy_terms/pairwise_term.hpp>
 
-#include <geode/stochastic/spatial/pairwise_interactions/distance_cutoff.hpp>
+#include <geode/stochastic/models/pairwise_interactions/distance_cutoff.hpp>
 
 #include <geode/geometry/point.hpp>
 #include <geode/stochastic/spatial/object_sets.hpp>

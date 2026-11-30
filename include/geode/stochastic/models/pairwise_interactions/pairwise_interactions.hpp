@@ -43,11 +43,13 @@ namespace geode
         explicit PairwiseInteraction() = default;
         virtual ~PairwiseInteraction() = default;
 
-        [[nodiscard]] double evaluate( const ObjectRef< Type >& object_a,
-            const ObjectRef< Type >& object_b ) const
-        {
-            return compute( object_a, object_b );
-        }
+        /// Contribution of the pair to the energy statistic, wherever the
+        /// objects are in the extended domain. The pair counts in the observed
+        /// statistic of a term if its location is inside the domain (see
+        /// PairwiseTerm).
+        [[nodiscard]] virtual double energy_weight(
+            const ObjectRef< Type >& object_a,
+            const ObjectRef< Type >& object_b ) const = 0;
 
         /*!
          * Distance beyond which two objects never interact: the neighbors are
@@ -63,10 +65,6 @@ namespace geode
         /// is observed in a domain if its location is inside (statistics).
         [[nodiscard]] virtual Point< Type::dim > location(
             const ObjectRef< Type >& object_a,
-            const ObjectRef< Type >& object_b ) const = 0;
-
-    protected:
-        [[nodiscard]] virtual double compute( const ObjectRef< Type >& object_a,
             const ObjectRef< Type >& object_b ) const = 0;
     };
 
