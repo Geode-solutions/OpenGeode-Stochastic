@@ -23,6 +23,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include <geode/basic/logger.hpp>
@@ -260,6 +261,44 @@ namespace
         geode::Logger::info( "--> SUCCESS!" );
     }
 
+    // The trace estimates h.P = m delta^2 / 12 . P, with P ~ Var( t_y ) / 2
+    // over the trace, to detect a badly calibrated delta: close to 0.2 when
+    // calibrated, far above 1 with a much too large delta, far below 0.02 with
+    // a much too small one (a warning is logged in both cases).
+    void test_estimated_step_scales()
+    {
+        geode::Logger::info( "TEST - ABC SHADOW ESTIMATED STEP SCALES" );
+        // NOLINTBEGIN(*-magic-numbers)
+        const auto scale = [&]( std::optional< double > delta ) {
+            auto context = poisson_context( 0.5 );
+            auto config = density_config();
+            config.outer_iterations = 400;
+            config.mh_steps = 1000;
+            config.parameters[0].delta = delta;
+            geode::RandomEngine engine;
+            engine.set_seed( "@abc-shadow-step-scales@" );
+            const auto trace = geode::run_abc_shadow( context, config, engine );
+            geode::Logger::info( "delta ", trace.deltas[0], ": estimated h.P ",
+                trace.estimated_step_scales[0] );
+            return trace.estimated_step_scales[0];
+        };
+        const auto calibrated = scale( std::nullopt );
+        geode::OpenGeodeStochasticStochasticException::test(
+            calibrated > 0.05 && calibrated < 0.5,
+            "[ABCShadow] The calibrated delta should give h.P ~ 0.2, not ",
+            calibrated );
+        const auto large = scale( 0.5 );
+        geode::OpenGeodeStochasticStochasticException::test( large > 1.,
+            "[ABCShadow] A much too large delta should give h.P > 1, not ",
+            large );
+        const auto small = scale( 0.001 );
+        geode::OpenGeodeStochasticStochasticException::test( small < 0.02,
+            "[ABCShadow] A much too small delta should give h.P < 0.02, not ",
+            small );
+        // NOLINTEND(*-magic-numbers)
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
     bool refused( geode::SimulationContext< geode::Point2D >& context,
         const geode::AbcShadowConfig& config,
         std::string_view expected_message )
@@ -461,6 +500,7 @@ int main()
         test_given_deltas();
         test_trace_shape();
         test_continue_chain();
+        test_estimated_step_scales();
         test_poisson_posterior();
         return 0;
     }

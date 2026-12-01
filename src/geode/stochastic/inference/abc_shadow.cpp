@@ -260,5 +260,65 @@ namespace geode
                 value /= static_cast< double >( nb_samples - 1 );
             }
         }
+
+        void estimate_step_scales(
+            index_t shadow_steps, ShadowProposal proposal, AbcTrace& trace )
+        {
+            // NOLINTBEGIN(*-magic-numbers)
+            constexpr double TOO_LARGE{ 1. };
+            constexpr double TOO_SMALL{ 0.02 };
+            // NOLINTEND(*-magic-numbers)
+            const auto nb_parameters = trace.deltas.size();
+            const auto nb_iterations = trace.statistics.size();
+            trace.estimated_step_scales.assign( nb_parameters, 0. );
+            if( nb_iterations < 2 )
+            {
+                return;
+            }
+            const auto proposals =
+                proposal == ShadowProposal::one_coordinate
+                    ? static_cast< double >( shadow_steps )
+                          / static_cast< double >( nb_parameters )
+                    : static_cast< double >( shadow_steps );
+            for( const auto parameter : Range{ nb_parameters } )
+            {
+                double mean{ 0. };
+                for( const auto& statistics : trace.statistics )
+                {
+                    mean += statistics[parameter];
+                }
+                mean /= static_cast< double >( nb_iterations );
+                double squares{ 0. };
+                for( const auto& statistics : trace.statistics )
+                {
+                    const auto deviation = statistics[parameter] - mean;
+                    squares += deviation * deviation;
+                }
+                const auto fisher =
+                    squares / static_cast< double >( nb_iterations - 1 ) / 2.;
+                const auto delta = trace.deltas[parameter];
+                // NOLINTNEXTLINE(*-magic-numbers)
+                const auto scale = proposals * delta * delta / 12. * fisher;
+                trace.estimated_step_scales[parameter] = scale;
+                if( scale > TOO_LARGE )
+                {
+                    Logger::warning( "[ABCShadow] Term '",
+                        trace.term_names[parameter],
+                        "': estimated h.P = ", scale, " > ", TOO_LARGE,
+                        ": delta is too large, the posterior is inflated. "
+                        "Rerun (the steps are recalibrated at the last theta) "
+                        "or give smaller deltas." );
+                }
+                else if( scale < TOO_SMALL )
+                {
+                    Logger::warning( "[ABCShadow] Term '",
+                        trace.term_names[parameter],
+                        "': estimated h.P = ", scale, " < ", TOO_SMALL,
+                        ": delta is too small, the chain mixes slowly. Rerun "
+                        "(the steps are recalibrated at the last theta) or "
+                        "give larger deltas." );
+                }
+            }
+        }
     } // namespace detail
 } // namespace geode

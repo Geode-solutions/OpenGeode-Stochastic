@@ -122,6 +122,14 @@ s_eff = s divided by the largest row sum of |correlations|, so that
 correlated statistics stay stable. The trace gives Cov(t), s_eff and the
 deltas: reuse them in another run by giving the deltas.
 
+**Checking delta after a run:** `trace.estimated_step_scales` gives h.P per
+parameter, with P estimated by Var(t_y)/2 over the trace (t_y varies with the
+simulation noise and with theta). About 0.2 is right. Above 1, delta is too
+large and the posterior is inflated; below 0.02, delta is too small and the
+chain mixes slowly; `run_abc_shadow` logs a warning in both cases. Remedy:
+rerun (the steps are recalibrated at the last theta, near the posterior), or
+give the deltas, scaled by sqrt(0.2 / estimated h.P).
+
 Advice:
 
 - **mh_steps** must decorrelate successive t_y: the calibration warns when

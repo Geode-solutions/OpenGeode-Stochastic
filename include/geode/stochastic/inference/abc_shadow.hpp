@@ -235,6 +235,13 @@ namespace geode
         /// lag 1 correlation of t_y during the calibration, per statistic:
         /// above 0.5, mh_steps is too small (empty without calibration)
         std::vector< double > statistic_lag_correlations;
+        /// h.P estimated after the run, per parameter: h = m_i delta_i^2 / 12
+        /// and P ~ Var( t_y ) / 2 over the trace (t_y varies with the
+        /// simulation noise, P, and with theta, about P). About 0.2 when
+        /// delta is well calibrated; above 1, delta is too large (posterior
+        /// inflated); below 0.02, too small (slow chain): a warning is logged,
+        /// rerun (it recalibrates at the last theta) or give the deltas
+        std::vector< double > estimated_step_scales;
     };
 
     namespace detail
@@ -413,6 +420,11 @@ namespace geode
         void opengeode_stochastic_stochastic_api calibration_moments(
             const std::vector< std::vector< double > >& samples,
             AbcTrace& trace );
+
+        /// Fills AbcTrace::estimated_step_scales and warns when delta is
+        /// badly calibrated.
+        void opengeode_stochastic_stochastic_api estimate_step_scales(
+            index_t shadow_steps, ShadowProposal proposal, AbcTrace& trace );
     } // namespace detail
 
     /*!
@@ -431,9 +443,10 @@ namespace geode
      *   the current state give t_y (Model::observed_statistics, in the
      *   domain), and a shadow chain of shadow_steps proposals moves theta
      *   (shadow_step). One trace line per iteration.
-     * At the end the model carries the last theta of the trace and the
-     * context its last state: a second call continues the chain, and
-     * recalibrates the steps near the posterior (useful when the starting
+     * At the end, AbcTrace::estimated_step_scales checks the steps (a warning
+     * if they are badly calibrated), the model carries the last theta of the
+     * trace and the context its last state: a second call continues the chain,
+     * and recalibrates the steps near the posterior (useful when the starting
      * theta is far from it).
      * The terms not inferred keep their parameters. Object sets with fixed
      * objects are refused until the observation rate is constant (T20).
@@ -530,6 +543,8 @@ namespace geode
         {
             model.set_theta( setup.terms[parameter], thetas[parameter] );
         }
+        detail::estimate_step_scales(
+            config.shadow_steps, config.proposal, trace );
         return trace;
     }
 } // namespace geode
