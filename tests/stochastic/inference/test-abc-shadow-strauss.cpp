@@ -31,9 +31,10 @@
 
 #include <geode/stochastic/applications/strauss_process.hpp>
 #include <geode/stochastic/inference/abc_shadow.hpp>
+#include <geode/stochastic/inference/statistics_tools.hpp>
 #include <geode/stochastic/sampling/random_engine.hpp>
 
-// Validation of the inference on a Strauss process (option A: the model is
+// Validation of the inference on a Strauss process (the model is
 // simulated on the extended domain, and the statistics are compared in the
 // domain on both sides). A pattern simulated with known parameters gives
 // t_obs; the ABC shadow, started elsewhere, must find the parameters back,
@@ -90,30 +91,15 @@ namespace
                 context.model->observed_statistics( *context.object_sets ) );
         }
         // NOLINTEND(*-magic-numbers)
-        double mean0{ 0. };
-        double mean1{ 0. };
-        for( const auto& sample : samples )
-        {
-            mean0 += sample[0];
-            mean1 += sample[1];
-        }
-        mean0 /= nb_realizations;
-        mean1 /= nb_realizations;
-        double c00{ 0. };
-        double c01{ 0. };
-        double c11{ 0. };
-        for( const auto& sample : samples )
-        {
-            c00 += ( sample[0] - mean0 ) * ( sample[0] - mean0 );
-            c01 += ( sample[0] - mean0 ) * ( sample[1] - mean1 );
-            c11 += ( sample[1] - mean1 ) * ( sample[1] - mean1 );
-        }
+        const auto covariance =
+            geode::statistics::sample_moments( samples ).covariance;
+        const auto c00 = covariance[0];
+        const auto c01 = covariance[1];
+        const auto c11 = covariance[3];
+        // diagonal of the inverse of the 2 x 2 covariance
         const auto determinant = c00 * c11 - c01 * c01;
-        // diagonal of the inverse of the 2 x 2 covariance, with the
-        // normalization nb_realizations - 1
-        const auto scale = static_cast< double >( nb_realizations - 1 );
-        reference.sigmas = { std::sqrt( c11 / determinant * scale ),
-            std::sqrt( c00 / determinant * scale ) };
+        reference.sigmas = { std::sqrt( c11 / determinant ),
+            std::sqrt( c00 / determinant ) };
         reference.correlation = c01 / std::sqrt( c00 * c11 );
         return reference;
     }
@@ -200,28 +186,20 @@ namespace
         const auto covariance = trace.statistic_covariance;
         const auto correlation =
             covariance[1] / std::sqrt( covariance[0] * covariance[3] );
-        std::vector< double > posterior_means;
+        const auto posterior =
+            geode::statistics::sample_moments( trace.thetas );
+        const auto& posterior_means = posterior.means;
         for( const auto term : geode::Range{ 2 } )
         {
             std::vector< double > values;
+            values.reserve( trace.thetas.size() );
             for( const auto& thetas : trace.thetas )
             {
                 values.push_back( thetas[term] );
             }
-            double mean{ 0. };
-            for( const auto value : values )
-            {
-                mean += value;
-            }
-            mean /= static_cast< double >( values.size() );
-            double squares{ 0. };
-            for( const auto value : values )
-            {
-                squares += ( value - mean ) * ( value - mean );
-            }
-            const auto deviation = std::sqrt(
-                squares / static_cast< double >( values.size() - 1 ) );
-            posterior_means.push_back( mean );
+            const auto mean = posterior_means[term];
+            const auto deviation =
+                std::sqrt( posterior.covariance[term * 2 + term] );
             geode::Logger::info( "  ", names[term], ": theta true ",
                 truth[term], ", mean ", mean, ", standard deviation ",
                 deviation, ", sigma_ref ", reference.sigmas[term], ", delta ",
@@ -253,27 +231,22 @@ namespace
         }
         // NOLINTBEGIN(*-magic-numbers)
         context.mh_sampler->walk( *context.object_sets, engine, 50'000 );
-        std::vector< double > sums( 2, 0. );
-        std::vector< double > squares( 2, 0. );
         constexpr geode::index_t nb_realizations{ 200 };
+        std::vector< std::vector< double > > samples;
+        samples.reserve( nb_realizations );
         for( const auto realization : geode::Range{ nb_realizations } )
         {
             geode_unused( realization );
             context.mh_sampler->walk( *context.object_sets, engine, 3000 );
-            const auto statistics =
-                context.model->observed_statistics( *context.object_sets );
-            for( const auto term : geode::Range{ 2 } )
-            {
-                sums[term] += statistics[term];
-                squares[term] += statistics[term] * statistics[term];
-            }
+            samples.push_back(
+                context.model->observed_statistics( *context.object_sets ) );
         }
+        const auto at_posterior = geode::statistics::sample_moments( samples );
         for( const auto term : geode::Range{ 2 } )
         {
-            const auto mean = sums[term] / nb_realizations;
+            const auto mean = at_posterior.means[term];
             const auto deviation =
-                std::sqrt( ( squares[term] - nb_realizations * mean * mean )
-                           / ( nb_realizations - 1 ) );
+                std::sqrt( at_posterior.covariance[term * 2 + term] );
             geode::Logger::info( "  ", names[term],
                 ": mean statistic at the posterior mean ", mean, ", observed ",
                 reference.observed[term], ", standard deviation ", deviation );

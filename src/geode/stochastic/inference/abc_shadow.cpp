@@ -28,6 +28,7 @@
 #include <geode/basic/logger.hpp>
 #include <geode/basic/range.hpp>
 
+#include <geode/stochastic/inference/statistics_tools.hpp>
 #include <geode/stochastic/sampling/distributions.hpp>
 #include <geode/stochastic/sampling/random_engine.hpp>
 
@@ -44,6 +45,74 @@ namespace
     bool is_in_box( double theta, const geode::ShadowParameter& parameter )
     {
         return theta >= parameter.theta_min && theta <= parameter.theta_max;
+    }
+
+    /// m_i: the proposals that move one coordinate during a shadow chain of
+    /// shadow_steps proposals, m / K (as a double) in one_coordinate mode
+    double proposals_per_coordinate( geode::index_t shadow_steps,
+        geode::ShadowProposal proposal,
+        geode::index_t nb_parameters )
+    {
+        const auto proposals = static_cast< double >( shadow_steps );
+        return proposal == geode::ShadowProposal::one_coordinate
+                   ? proposals / static_cast< double >( nb_parameters )
+                   : proposals;
+    }
+
+    /// One proposal on a coordinate drawn uniformly.
+    void propose_one_coordinate( absl::Span< double > thetas,
+        absl::Span< const double > statistic_differences,
+        absl::Span< const geode::ShadowParameter > parameters,
+        const geode::UniformClosedOpen< geode::index_t >& coordinate_law,
+        geode::RandomEngine& engine,
+        geode::ShadowStepResult& result )
+    {
+        const auto coordinate = engine.sample_uniform( coordinate_law );
+        const auto step = sample_step( parameters[coordinate].delta, engine );
+        result.nb_proposals[coordinate]++;
+        const auto proposed = thetas[coordinate] + step;
+        if( !is_in_box( proposed, parameters[coordinate] ) )
+        {
+            return;
+        }
+        const auto log_ratio = step * statistic_differences[coordinate];
+        if( engine.sample_log() < log_ratio )
+        {
+            thetas[coordinate] = proposed;
+            result.nb_accepted[coordinate]++;
+        }
+    }
+
+    /// One proposal on all the coordinates at once, accepted or refused as a
+    /// whole.
+    void propose_all_coordinates( absl::Span< double > thetas,
+        absl::Span< const double > statistic_differences,
+        absl::Span< const geode::ShadowParameter > parameters,
+        std::vector< double >& steps,
+        geode::RandomEngine& engine,
+        geode::ShadowStepResult& result )
+    {
+        bool in_box{ true };
+        double log_ratio{ 0. };
+        for( const auto coordinate : geode::Range{ thetas.size() } )
+        {
+            steps[coordinate] =
+                sample_step( parameters[coordinate].delta, engine );
+            result.nb_proposals[coordinate]++;
+            in_box = in_box
+                     && is_in_box( thetas[coordinate] + steps[coordinate],
+                         parameters[coordinate] );
+            log_ratio += steps[coordinate] * statistic_differences[coordinate];
+        }
+        if( !in_box || !( engine.sample_log() < log_ratio ) )
+        {
+            return;
+        }
+        for( const auto coordinate : geode::Range{ thetas.size() } )
+        {
+            thetas[coordinate] += steps[coordinate];
+            result.nb_accepted[coordinate]++;
+        }
     }
 } // namespace
 
@@ -67,57 +136,29 @@ namespace geode
         ShadowStepResult result;
         result.nb_proposals.assign( nb_parameters, 0 );
         result.nb_accepted.assign( nb_parameters, 0 );
-        UniformClosedOpen< index_t > coordinate_law;
-        coordinate_law.min_value = 0;
-        coordinate_law.max_value = static_cast< index_t >( nb_parameters );
+        if( proposal == ShadowProposal::one_coordinate )
+        {
+            UniformClosedOpen< index_t > coordinate_law;
+            coordinate_law.min_value = 0;
+            coordinate_law.max_value = static_cast< index_t >( nb_parameters );
+            for( const auto step : Range{ nb_proposals } )
+            {
+                geode_unused( step );
+                propose_one_coordinate( thetas, statistic_differences,
+                    parameters, coordinate_law, engine, result );
+            }
+            return result;
+        }
         std::vector< double > steps( nb_parameters, 0. );
         for( const auto step : Range{ nb_proposals } )
         {
             geode_unused( step );
-            bool in_box{ true };
-            double log_ratio{ 0. };
-            if( proposal == ShadowProposal::one_coordinate )
-            {
-                const auto coordinate = engine.sample_uniform( coordinate_law );
-                const auto delta =
-                    sample_step( parameters[coordinate].delta, engine );
-                result.nb_proposals[coordinate]++;
-                const auto proposed = thetas[coordinate] + delta;
-                if( !is_in_box( proposed, parameters[coordinate] ) )
-                {
-                    continue;
-                }
-                log_ratio = delta * statistic_differences[coordinate];
-                if( engine.sample_log() < log_ratio )
-                {
-                    thetas[coordinate] = proposed;
-                    result.nb_accepted[coordinate]++;
-                }
-                continue;
-            }
-            for( const auto coordinate : Range{ nb_parameters } )
-            {
-                steps[coordinate] =
-                    sample_step( parameters[coordinate].delta, engine );
-                result.nb_proposals[coordinate]++;
-                in_box = in_box
-                         && is_in_box( thetas[coordinate] + steps[coordinate],
-                             parameters[coordinate] );
-                log_ratio +=
-                    steps[coordinate] * statistic_differences[coordinate];
-            }
-            if( !in_box || !( engine.sample_log() < log_ratio ) )
-            {
-                continue;
-            }
-            for( const auto coordinate : Range{ nb_parameters } )
-            {
-                thetas[coordinate] += steps[coordinate];
-                result.nb_accepted[coordinate]++;
-            }
+            propose_all_coordinates( thetas, statistic_differences, parameters,
+                steps, engine, result );
         }
         return result;
     }
+
     DeltaCalibrationResult calibrate_deltas(
         absl::Span< const double > covariance,
         index_t shadow_steps,
@@ -168,19 +209,15 @@ namespace geode
         }
         DeltaCalibrationResult result;
         result.effective_step_scale = step_scale / largest_row_sum;
-        const auto proposals_per_coordinate =
-            proposal == ShadowProposal::one_coordinate
-                ? static_cast< double >( shadow_steps )
-                      / static_cast< double >( nb_parameters )
-                : static_cast< double >( shadow_steps );
+        const auto proposals =
+            proposals_per_coordinate( shadow_steps, proposal, nb_parameters );
         result.deltas.reserve( nb_parameters );
         for( const auto row : Range{ nb_parameters } )
         {
             // NOLINTNEXTLINE(*-magic-numbers)
-            result.deltas.push_back(
-                std::sqrt( 12. * result.effective_step_scale
-                           / ( proposals_per_coordinate
-                               * covariance[row * nb_parameters + row] ) ) );
+            result.deltas.push_back( std::sqrt(
+                12. * result.effective_step_scale
+                / ( proposals * covariance[row * nb_parameters + row] ) ) );
         }
         for( const auto parameter : Range{ nb_parameters } )
         {
@@ -202,49 +239,24 @@ namespace geode
             const std::vector< std::vector< double > >& samples,
             AbcTrace& trace )
         {
-            const auto nb_samples = samples.size();
-            const auto nb_statistics = samples.front().size();
-            std::vector< double > means( nb_statistics, 0. );
-            for( const auto& sample : samples )
-            {
-                for( const auto statistic : Range{ nb_statistics } )
-                {
-                    means[statistic] += sample[statistic];
-                }
-            }
-            for( auto& mean : means )
-            {
-                mean /= static_cast< double >( nb_samples );
-            }
-            trace.statistic_covariance.assign(
-                nb_statistics * nb_statistics, 0. );
+            const auto moments = statistics::sample_moments( samples );
+            const auto nb_statistics = moments.means.size();
+            trace.statistic_covariance = moments.covariance;
             trace.statistic_lag_correlations.assign( nb_statistics, 0. );
-            for( const auto sample : Range{ nb_samples } )
-            {
-                for( const auto row : Range{ nb_statistics } )
-                {
-                    const auto deviation = samples[sample][row] - means[row];
-                    for( const auto column : Range{ nb_statistics } )
-                    {
-                        trace.statistic_covariance[row * nb_statistics
-                                                   + column] +=
-                            deviation
-                            * ( samples[sample][column] - means[column] );
-                    }
-                    if( sample + 1 < nb_samples )
-                    {
-                        trace.statistic_lag_correlations[row] +=
-                            deviation
-                            * ( samples[sample + 1][row] - means[row] );
-                    }
-                }
-            }
             for( const auto row : Range{ nb_statistics } )
             {
+                const auto mean = moments.means[row];
+                double lag_sum{ 0. };
+                for( const auto sample : Range{ samples.size() - 1 } )
+                {
+                    lag_sum += ( samples[sample][row] - mean )
+                               * ( samples[sample + 1][row] - mean );
+                }
                 const auto squares =
-                    trace.statistic_covariance[row * nb_statistics + row];
+                    moments.covariance[row * nb_statistics + row]
+                    * static_cast< double >( samples.size() - 1 );
                 auto& correlation = trace.statistic_lag_correlations[row];
-                correlation = squares > 0. ? correlation / squares : 0.;
+                correlation = squares > 0. ? lag_sum / squares : 0.;
                 // NOLINTNEXTLINE(*-magic-numbers)
                 if( correlation > 0.5 )
                 {
@@ -254,10 +266,6 @@ namespace geode
                         " between successive simulations: increase mh_steps "
                         "(the shadow chain assumes decorrelated t_y)." );
                 }
-            }
-            for( auto& value : trace.statistic_covariance )
-            {
-                value /= static_cast< double >( nb_samples - 1 );
             }
         }
 
@@ -269,33 +277,20 @@ namespace geode
             constexpr double TOO_SMALL{ 0.02 };
             // NOLINTEND(*-magic-numbers)
             const auto nb_parameters = trace.deltas.size();
-            const auto nb_iterations = trace.statistics.size();
             trace.estimated_step_scales.assign( nb_parameters, 0. );
-            if( nb_iterations < 2 )
+            if( trace.statistics.size() < 2 )
             {
                 return;
             }
-            const auto proposals =
-                proposal == ShadowProposal::one_coordinate
-                    ? static_cast< double >( shadow_steps )
-                          / static_cast< double >( nb_parameters )
-                    : static_cast< double >( shadow_steps );
+            const auto proposals = proposals_per_coordinate(
+                shadow_steps, proposal, nb_parameters );
+            const auto moments = statistics::sample_moments( trace.statistics );
             for( const auto parameter : Range{ nb_parameters } )
             {
-                double mean{ 0. };
-                for( const auto& statistics : trace.statistics )
-                {
-                    mean += statistics[parameter];
-                }
-                mean /= static_cast< double >( nb_iterations );
-                double squares{ 0. };
-                for( const auto& statistics : trace.statistics )
-                {
-                    const auto deviation = statistics[parameter] - mean;
-                    squares += deviation * deviation;
-                }
+                // P ~ Var( t_y ) / 2 over the trace (see AbcTrace)
                 const auto fisher =
-                    squares / static_cast< double >( nb_iterations - 1 ) / 2.;
+                    moments.covariance[parameter * nb_parameters + parameter]
+                    / 2.;
                 const auto delta = trace.deltas[parameter];
                 // NOLINTNEXTLINE(*-magic-numbers)
                 const auto scale = proposals * delta * delta / 12. * fisher;

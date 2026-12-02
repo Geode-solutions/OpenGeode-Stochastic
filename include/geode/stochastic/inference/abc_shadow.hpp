@@ -31,7 +31,6 @@
 #include <absl/container/flat_hash_set.h>
 #include <absl/types/span.h>
 
-#include <geode/basic/logger.hpp>
 #include <geode/basic/range.hpp>
 
 #include <geode/stochastic/common.hpp>
@@ -304,8 +303,9 @@ namespace geode
                 OpenGeodeStochasticStochasticException::check_exception(
                     theta_max <= bounds[term].max, nullptr,
                     OpenGeodeException::TYPE::data, "[ABCShadow] Term '", name,
-                    "': theta_max = ", theta_max,
-                    " > 0 is an attraction that is not integrable (see "
+                    "': theta_max = ", theta_max, " is above the bound ",
+                    bounds[term].max,
+                    " of the term: an attraction that is not integrable (see "
                     "Model::theta_bounds)." );
                 OpenGeodeStochasticStochasticException::check_exception(
                     observed > 0.
@@ -394,7 +394,7 @@ namespace geode
                     nb_fixed == 0, nullptr, OpenGeodeException::TYPE::data,
                     "[ABCShadow] Object set '", set_name, "' has ", nb_fixed,
                     " fixed objects: conditioning by fixed objects needs a "
-                    "constant observation rate (T20), not supported yet." );
+                    "constant observation rate, not supported yet." );
             }
             return setup;
         }
@@ -449,7 +449,7 @@ namespace geode
      * and recalibrates the steps near the posterior (useful when the starting
      * theta is far from it).
      * The terms not inferred keep their parameters. Object sets with fixed
-     * objects are refused until the observation rate is constant (T20).
+     * objects are refused until the observation rate is constant.
      * @exception OpenGeodeException (data) for an invalid configuration
      */
     template < typename ObjectType >

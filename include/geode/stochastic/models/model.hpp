@@ -431,7 +431,7 @@ namespace geode
                 "[Model] Term '", name,
                 "': the parameter theta must be finite, not ", theta, "." );
             check_attraction(
-                energy_term, theta, term_bounds( energy_term ).max > 0. );
+                energy_term, theta, theta <= term_bounds( energy_term ).max );
         }
 
         static void check_attraction(

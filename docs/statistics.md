@@ -154,7 +154,8 @@ Advice:
   posterior standard deviation on the mean and 20 % on the standard
   deviation around digamma(n) - log|D| and sqrt(trigamma(n)); measured: 0.5 %
   and 0.7 %);
-- Strauss process (option A): parameters recovered within the posterior
+- Strauss process (simulated on the extended domain, statistics compared in
+  D on both sides): parameters recovered within the posterior
   spread, spread consistent with the Fisher information, and at the posterior
   mean the model gives the observed statistics on average
   (`tests/stochastic/inference/test-abc-shadow-strauss.cpp`).

@@ -34,6 +34,7 @@
 #include <geode/stochastic/applications/poisson_process.hpp>
 #include <geode/stochastic/applications/strauss_process.hpp>
 #include <geode/stochastic/inference/abc_shadow.hpp>
+#include <geode/stochastic/inference/statistics_tools.hpp>
 #include <geode/stochastic/sampling/random_engine.hpp>
 
 // ABC shadow on a simulation context: the posterior of a Poisson process is
@@ -130,7 +131,7 @@ namespace
     // follows a Gamma( n, |D| ), so E[theta] = digamma( n ) - log |D| and
     // Var[theta] = trigamma( n ). For a Poisson process the count in D is
     // exactly the sufficient statistic of its restriction to D: the
-    // comparison of the statistics in D (option A) is exact here.
+    // comparison of the statistics in D on both sides is exact here.
     void test_poisson_posterior()
     {
         geode::Logger::info( "TEST - ABC SHADOW POISSON POSTERIOR" );
@@ -145,19 +146,9 @@ namespace
         geode::RandomEngine engine;
         engine.set_seed( "@abc-shadow-poisson@" );
         const auto trace = geode::run_abc_shadow( context, config, engine );
-        double sum{ 0. };
-        for( const auto& thetas : trace.thetas )
-        {
-            sum += thetas[0];
-        }
-        const auto nb = static_cast< double >( trace.thetas.size() );
-        const auto mean = sum / nb;
-        double squares{ 0. };
-        for( const auto& thetas : trace.thetas )
-        {
-            squares += ( thetas[0] - mean ) * ( thetas[0] - mean );
-        }
-        const auto deviation = std::sqrt( squares / ( nb - 1. ) );
+        const auto moments = geode::statistics::sample_moments( trace.thetas );
+        const auto mean = moments.means[0];
+        const auto deviation = std::sqrt( moments.covariance[0] );
         const auto n = static_cast< geode::index_t >( OBSERVED_COUNT );
         const auto expected_mean = digamma( n ) - std::log( AREA );
         const auto sigma = std::sqrt( trigamma( n ) );
