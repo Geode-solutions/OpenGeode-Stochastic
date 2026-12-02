@@ -139,7 +139,7 @@ void test_pairwise_term_zero_gamma(
     // --- energy
     double total = term->energy( pattern );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( total ),
-        "[PairwiseTerm] energy with gamma<epsilon should be infinite" );
+        "[PairwiseTerm] energy with gamma = 0 should be infinite" );
 
     // --- delta_add VOI → VOI
     geode::Point2D p4{ { 0.5, 0.5 } };
@@ -147,7 +147,7 @@ void test_pairwise_term_zero_gamma(
     double delta = term->delta_energy_add( pattern, p4_ref );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
         "[PairwiseTerm] delta_energy_add with "
-        "gamma<epsilon should be infinite" );
+        "gamma = 0 should be infinite" );
 
     // --- delta_add buffer → buffer
     geode::Point2D p_buffer{ { 1.2, 1.2 } };
@@ -155,35 +155,35 @@ void test_pairwise_term_zero_gamma(
     delta = term->delta_energy_add( pattern, buffer_ref );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
         "[PairwiseTerm] delta_energy_add buffer with "
-        "gamma<epsilon should be infinite" );
+        "gamma = 0 should be infinite" );
 
     // --- delta_change VOI → VOI
     geode::ObjectId obj_id{ 1, false, set_id };
     delta = term->delta_energy_change( pattern, obj_id, p4_ref );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
         "[PairwiseTerm] delta_energy_change VOI->VOI with "
-        "gamma<epsilon should be infinite" );
+        "gamma = 0 should be infinite" );
 
     // --- delta_change buffer → VOI
     geode::ObjectId old_buffer{ 0, false, set_id };
     delta = term->delta_energy_change( pattern, old_buffer, p4_ref );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
         "[PairwiseTerm] delta_energy_change buffer->VOI with "
-        "gamma<epsilon should be infinite, but is ",
+        "gamma = 0 should be infinite, but is ",
         delta );
 
     // --- delta_change VOI → buffer
     delta = term->delta_energy_change( pattern, obj_id, buffer_ref );
     geode::OpenGeodeStochasticStochasticException::test( std::isinf( delta ),
         "[PairwiseTerm] delta_energy_change VOI->buffer with "
-        "gamma<epsilon should be infinite, but is ",
+        "gamma = 0 should be infinite, but is ",
         delta );
 
     // --- delta_remove VOI
     delta = term->delta_energy_remove( pattern, obj_id );
     geode::OpenGeodeStochasticStochasticException::test( delta == 0,
         "[PairwiseTerm] delta_energy_remove VOI with "
-        "gamma<epsilon should be infinite" );
+        "gamma = 0 should be infinite" );
 
     // --- statistic (interactions located in the VOI)
     double stat = term->observed_statistic( pattern );
@@ -310,12 +310,12 @@ int main()
 
         test_pairwise_term( pw_interaction_cfg, pattern, domain );
 
-        pw_interaction_cfg.gamma = geode::GLOBAL_EPSILON;
+        pw_interaction_cfg.gamma = 1e-6;
         test_pairwise_term( pw_interaction_cfg, pattern, domain );
         pw_interaction_cfg.gamma = 2.0;
         test_pairwise_term( pw_interaction_cfg, pattern, domain );
 
-        pw_interaction_cfg.gamma = 0.9999 * geode::GLOBAL_EPSILON;
+        pw_interaction_cfg.gamma = 0.;
         test_pairwise_term_zero_gamma( pw_interaction_cfg, pattern, domain );
 
         test_segment_intersection_statistic();

@@ -324,6 +324,146 @@ namespace
 
         geode::Logger::info( "--> SUCCESS!" );
     }
+    geode::FractureProcessBuilder length_term_builder(
+        const geode::DoubleSampler::DistributionDescription& length,
+        double p21 )
+    {
+        // NOLINTBEGIN(*-magic-numbers)
+        geode::FractureProcessBuilder fractures;
+        geode::SpatialDomainConfig< 2 > domain;
+        domain.min_point = geode::Point2D{ { 0., 0. } };
+        domain.max_point = geode::Point2D{ { 10., 10. } };
+        domain.buffer_size = 5.;
+        fractures.set_domain( domain );
+        auto& fset = fractures.add_fracture_set( "fset", 0.1 );
+        fset.sampler.length = length;
+        fset.sampler.azimuth.distribution_type =
+            geode::UniformClosed< double >::distribution_type_static();
+        fset.sampler.azimuth.min_value = 0.;
+        fset.sampler.azimuth.max_value = 180.;
+        fractures.add_intensity( "fset", p21 );
+        // NOLINTEND(*-magic-numbers)
+        return fractures;
+    }
+
+    bool build_throws( const geode::FractureProcessBuilder& fractures )
+    {
+        try
+        {
+            const auto context = fractures.build_simulation_context();
+            return false;
+        }
+        catch( const geode::OpenGeodeException& )
+        {
+            return true;
+        }
+    }
+
+    bool set_theta_throws( geode::Model< geode::OwnerSegment2D >& model,
+        geode::index_t term,
+        double theta )
+    {
+        try
+        {
+            model.set_theta( term, theta );
+            return false;
+        }
+        catch( const geode::OpenGeodeException& )
+        {
+            return true;
+        }
+    }
+
+    geode::index_t length_term_index(
+        const geode::Model< geode::OwnerSegment2D >& model )
+    {
+        return model.term_index( model.terms().get_term_uuid( "fset_p21" ) );
+    }
+
+    /// The energy weight of a fracture in a length term is its whole length:
+    /// with an unbounded length law, p21 > 1 (theta > 0, favoring long
+    /// fractures) gives a non integrable model; p21 <= 1 stays integrable.
+    void test_length_term_needs_bounded_length_law()
+    {
+        geode::Logger::info( "TEST - LENGTH TERM NEEDS A BOUNDED LENGTH LAW" );
+        // NOLINTBEGIN(*-magic-numbers)
+        constexpr double ATTRACTIVE_P21{ 2. };
+        constexpr double REPULSIVE_P21{ 0.5 };
+        geode::DoubleSampler::DistributionDescription log_normal;
+        log_normal.distribution_type =
+            geode::TruncatedLogNormal::distribution_type_static();
+        log_normal.mean = 0.;
+        log_normal.standard_deviation = 0.5;
+        log_normal.min_value = 0.5;
+        geode::OpenGeodeStochasticStochasticException::test(
+            build_throws( length_term_builder( log_normal, ATTRACTIVE_P21 ) ),
+            "[Fractures] p21 > 1 on an unbounded length law accepted" );
+
+        // p21 <= 1 on an unbounded law is integrable, but cannot become > 1
+        auto repulsive = length_term_builder( log_normal, REPULSIVE_P21 )
+                             .build_simulation_context();
+        const auto unbounded_term = length_term_index( *repulsive.model );
+        geode::OpenGeodeStochasticStochasticException::test(
+            set_theta_throws( *repulsive.model, unbounded_term, 1. ),
+            "[Fractures] set_theta > 0 on an unbounded length law accepted" );
+        geode::OpenGeodeStochasticStochasticException::test(
+            !set_theta_throws( *repulsive.model, unbounded_term, -1. ),
+            "[Fractures] set_theta < 0 on an unbounded length law refused" );
+
+        // an infinite max_value is no bound
+        log_normal.max_value = std::numeric_limits< double >::infinity();
+        geode::OpenGeodeStochasticStochasticException::test(
+            !geode::is_bounded_length_law( log_normal ),
+            "[Fractures] a length law with an infinite max_value is bounded" );
+        geode::OpenGeodeStochasticStochasticException::test(
+            build_throws( length_term_builder( log_normal, ATTRACTIVE_P21 ) ),
+            "[Fractures] p21 > 1 on a length law with an infinite max_value "
+            "accepted" );
+
+        log_normal.max_value = 4.;
+        auto bounded = length_term_builder( log_normal, ATTRACTIVE_P21 )
+                           .build_simulation_context();
+        geode::OpenGeodeStochasticStochasticException::test(
+            !set_theta_throws(
+                *bounded.model, length_term_index( *bounded.model ), 1. ),
+            "[Fractures] set_theta > 0 on a bounded length law refused" );
+
+        geode::DoubleSampler::DistributionDescription power_law;
+        power_law.distribution_type =
+            geode::TruncatedPowerLaw::distribution_type_static();
+        power_law.alpha = 2.;
+        power_law.min_value = 0.5;
+        power_law.max_value = 4.;
+        geode::OpenGeodeStochasticStochasticException::test(
+            !build_throws( length_term_builder( power_law, ATTRACTIVE_P21 ) ),
+            "[Fractures] p21 > 1 on a bounded power law refused" );
+
+        // a Gaussian is unbounded, even with a max_value
+        geode::DoubleSampler::DistributionDescription gaussian;
+        gaussian.distribution_type =
+            geode::Gaussian::distribution_type_static();
+        gaussian.mean = 2.;
+        gaussian.standard_deviation = 0.5;
+        gaussian.max_value = 4.;
+        geode::OpenGeodeStochasticStochasticException::test(
+            build_throws( length_term_builder( gaussian, ATTRACTIVE_P21 ) ),
+            "[Fractures] p21 > 1 on a Gaussian length law accepted" );
+
+        // a set without length term keeps its unbounded law (warning only)
+        log_normal.max_value.reset();
+        auto fractures = length_term_builder( power_law, ATTRACTIVE_P21 );
+        auto& other = fractures.add_fracture_set( "other", 0.1 );
+        other.sampler.length = log_normal;
+        other.sampler.azimuth.distribution_type =
+            geode::UniformClosed< double >::distribution_type_static();
+        other.sampler.azimuth.min_value = 0.;
+        other.sampler.azimuth.max_value = 180.;
+        geode::OpenGeodeStochasticStochasticException::test(
+            !build_throws( fractures ),
+            "[Fractures] unbounded law on a set without length term refused" );
+        // NOLINTEND(*-magic-numbers)
+        geode::Logger::info( "--> SUCCESS!" );
+    }
 } // namespace
 
 int main()
@@ -338,6 +478,7 @@ int main()
         test_observed_fractures();
         test_two_fracture_sets();
         test_attractive_x_node_is_rejected();
+        test_length_term_needs_bounded_length_law();
         return 0;
     }
     catch( ... )

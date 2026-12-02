@@ -100,6 +100,29 @@ namespace geode
         geode::ModelConfig model;
     };
 
+    namespace detail
+    {
+        /// Indices of the terms whose attraction (theta > 0) the laws of the
+        /// set samplers make non integrable (rule 2 of the model
+        /// integrability, see model.hpp). None for these object types.
+        template < typename ObjectType >
+        [[nodiscard]] std::vector< index_t > attraction_forbidden_by_laws(
+            const SimulationContextConfig< ObjectType >& config )
+        {
+            geode_unused( config );
+            return {};
+        }
+
+        /// Segments: the length terms (SegmentLengthInsideBoxFeature) on an
+        /// object set whose length law is not bounded (see
+        /// is_bounded_length_law). The energy weight of a segment is its
+        /// whole length: with an unbounded law, theta > 0 (gamma > 1, which
+        /// favors long fractures) gives a non integrable model.
+        [[nodiscard]] opengeode_stochastic_stochastic_api std::vector< index_t >
+            attraction_forbidden_by_laws(
+                const SimulationContextConfig< OwnerSegment2D >& config );
+    } // namespace detail
+
     template < typename ObjectType >
     [[nodiscard]] geode::SimulationContext< ObjectType >
         build_simulation_context(
@@ -138,6 +161,10 @@ namespace geode
         // -------------------------
         context.model = geode::build_model< ObjectType >(
             config.model, *context.object_sets, *context.domain );
+        for( const auto term : detail::attraction_forbidden_by_laws( config ) )
+        {
+            context.model->forbid_attraction( term );
+        }
 
         // -------------------------
         // MH sampler

@@ -145,14 +145,19 @@ namespace geode
         }
         const auto nb_expected =
             lambda * touching_domain_area( *domain, set.sampler );
+        // numbers of objects: an absolute tolerance, independent of the units
+        const auto nb_unobserved = nb_expected - nb_fixed;
         OpenGeodeStochasticStochasticException::check_exception(
-            nb_expected - nb_fixed >= -GLOBAL_EPSILON, nullptr,
+            nb_unobserved >= -DIMENSIONLESS_EPSILON, nullptr,
             OpenGeodeException::TYPE::data, "[IntensityScope] Object set '",
             set.name, "': lambda = ", lambda, " gives ", nb_expected,
             " objects expected to touch the domain, fewer than its ", nb_fixed,
             " fixed objects touching it: lambda is underestimated." );
+        // all observed up to the tolerance (e.g. the rounding of lambda * A):
+        // exactly 0 left, so that the observation term is a hard-core (only
+        // gamma = 0 is one)
         const auto observed_ratio =
-            nb_expected > 0. ? std::min( nb_fixed / nb_expected, 1. ) : 0.;
+            nb_unobserved > DIMENSIONLESS_EPSILON ? nb_fixed / nb_expected : 1.;
         Logger::info( "[IntensityScope] Object set '", set.name,
             "': ", nb_fixed, " fixed objects touch the domain, out of ",
             nb_expected,

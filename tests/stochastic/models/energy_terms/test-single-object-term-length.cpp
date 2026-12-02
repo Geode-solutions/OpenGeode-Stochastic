@@ -181,7 +181,7 @@ int main()
         term_config.object_feature = object_length;
 
         run_intensity_test( term_config, pattern, domain, L0 );
-        term_config.lambda = geode::GLOBAL_EPSILON;
+        term_config.lambda = 1e-6;
         run_intensity_test( term_config, pattern, domain, L0 );
         term_config.lambda = 50.0;
         run_intensity_test( term_config, pattern, domain, L0 );

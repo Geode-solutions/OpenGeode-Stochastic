@@ -23,6 +23,8 @@
 
 #include <geode/stochastic/sampling/direct/object_set_sampler/segment_set_sampler.hpp>
 
+#include <cmath>
+
 #include <geode/geometry/angle.hpp>
 #include <geode/geometry/basic_objects/segment.hpp>
 #include <geode/geometry/basic_objects/sphere.hpp>
@@ -40,11 +42,7 @@ namespace
     void check_buffer_size( const geode::SpatialDomain< 2 >& domain,
         const geode::DoubleSampler::DistributionDescription& length )
     {
-        const auto bounded =
-            length.max_value.has_value()
-            && length.distribution_type
-                   != geode::Gaussian::distribution_type_static();
-        if( !bounded )
+        if( !geode::is_bounded_length_law( length ) )
         {
             geode::Logger::warning( "[UniformSegmentSetSampler] Unbounded "
                                     "length distribution: segments longer than "
@@ -73,6 +71,15 @@ namespace
 
 namespace geode
 {
+    bool is_bounded_length_law(
+        const DoubleSampler::DistributionDescription& length )
+    {
+        return length.max_value.has_value()
+               && std::isfinite( length.max_value.value() )
+               && length.distribution_type
+                      != Gaussian::distribution_type_static();
+    }
+
     UniformSegmentSetSampler::UniformSegmentSetSampler(
         const SpatialDomain< 2 >& domain,
         const ObjectSamplerConfig< OwnerSegment2D >& config )

@@ -49,8 +49,9 @@ namespace
 
     bool is_hard_core( const geode::PairwiseTermConfig& term )
     {
-        // gamma below epsilon is handled as 0 by the energy scale
-        if( term.gamma >= geode::GLOBAL_EPSILON )
+        // only gamma = 0 is a hard-core: a weak repulsion does not bound the
+        // number of objects
+        if( term.gamma != 0. )
         {
             return false;
         }
@@ -106,7 +107,7 @@ namespace
 
 namespace geode
 {
-    void check_model_integrability( const ModelConfig& config )
+    void check_attractions_have_hard_cores( const ModelConfig& config )
     {
         const auto hard_cores = hard_core_sets( config );
         for( const auto& term_cfg : config.terms )

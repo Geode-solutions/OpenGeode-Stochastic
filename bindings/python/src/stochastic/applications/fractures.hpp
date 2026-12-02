@@ -106,7 +106,11 @@ namespace geode
                 "expected_total_length, if given, is the expected mean of "
                 "the statistic of the term (the total length of the "
                 "fractures inside the domain). The set is looked up when the "
-                "simulation is built." )
+                "simulation is built. p21 > 1, which favors long fractures, "
+                "needs a bounded length law on the set (a finite max_value, "
+                "not Gaussian), otherwise OpenGeodeDataError is raised: the "
+                "energy weight of a fracture is its whole length, so the model "
+                "is not integrable with an unbounded law." )
             .def( "add_minimal_spacing",
                 &FractureProcessBuilder::add_minimal_spacing,
                 pybind11::arg( "set_name" ), pybind11::arg( "minimal_spacing" ),

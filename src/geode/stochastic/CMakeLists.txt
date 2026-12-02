@@ -41,6 +41,7 @@ add_geode_library(
         "models/energy_terms/energy_term_builder.cpp"
         "models/model.cpp"
         "sampling/random_engine.cpp"
+        "sampling/mcmc/helpers/simulation_context.cpp"
         "common.cpp"
     PUBLIC_HEADERS
         "applications/fractures.hpp"

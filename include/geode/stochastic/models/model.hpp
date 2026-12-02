@@ -83,21 +83,35 @@ namespace geode
         std::vector< EnergyTermConfig > terms;
     };
 
-    /// Throws if the model is not well defined (not integrable): an attractive
-    /// pairwise term (gamma > 1) requires each of its object sets to have an
-    /// intra-set hard-core (gamma = 0) at a strictly positive distance.
-    /// Without it, the Strauss model with gamma > 1 is not integrable
-    /// (Baddeley, Rubak and Turner, 2015).
-    opengeode_stochastic_stochastic_api void check_model_integrability(
+    /*!
+     * Integrability of the model: exp( sum theta_i s_i ) must be integrable
+     * with respect to the laws of the set samplers (Moller and Waagepetersen,
+     * 2004). The statistics are non negative, so theta <= 0 is always
+     * integrable. The sources of non integrability and their checks:
+     * 1. attractive pairwise term (theta > 0) without intra-set hard-cores
+     *    (Kelly and Ripley, 1976; Baddeley, Rubak and Turner, 2015):
+     *    check_attractions_have_hard_cores;
+     * 2. length term with theta > 0 on an unbounded length law:
+     *    build_simulation_context, which knows the sampler laws, calls
+     *    Model::forbid_attraction on such a term;
+     * 3. Model::set_thetas checks each new theta against both rules (see
+     *    EnergyTerm::attraction_allowed).
+     */
+
+    /// Throws if an attractive pairwise term (gamma > 1) has an object set
+    /// without an intra-set hard-core (gamma = 0) at a strictly positive
+    /// distance (rule 1 of the model integrability above).
+    opengeode_stochastic_stochastic_api void check_attractions_have_hard_cores(
         const ModelConfig& config );
 
     namespace detail
     {
         /// For each term of the config, true if its parameter may be greater
-        /// than 1 (theta > 0) and keep the model integrable: always for a
-        /// single object term, and for a pairwise term only if all its object
-        /// sets have an intra-set hard-core at a strictly positive distance
-        /// (same rule as check_model_integrability).
+        /// than 1 (theta > 0) and keep the model integrable as far as the
+        /// config tells: always for a single object term (rule 2, which needs
+        /// the sampler laws, is applied by Model::forbid_attraction), and for
+        /// a pairwise term only if all its object sets have an intra-set
+        /// hard-core at a strictly positive distance (rule 1).
         [[nodiscard]] opengeode_stochastic_stochastic_api std::vector< bool >
             attraction_allowed( const ModelConfig& config );
     } // namespace detail
@@ -112,12 +126,12 @@ namespace geode
         ~Model() = default;
 
         /// Builds the terms of the config. Throws if the model is not
-        /// integrable (see check_model_integrability).
+        /// integrable (see check_attractions_have_hard_cores).
         Model( const ModelConfig& config,
             const ObjectSets< ObjectType >& object_sets,
             const SpatialDomain< ObjectType::dim >& domain )
         {
-            check_model_integrability( config );
+            check_attractions_have_hard_cores( config );
             const auto attraction = detail::attraction_allowed( config );
             for( const auto term : Indices{ config.terms } )
             {
@@ -145,15 +159,12 @@ namespace geode
          * Changes the parameters of all the terms, given in the order of the
          * terms (see thetas()). All of them are checked before any is
          * written: if one is refused, the model is unchanged. A hard-core term
-         * keeps -infinity; any other term needs a finite theta, at least
-         * log( GLOBAL_EPSILON ) (lower parameters make a hard-core at
-         * construction), and at most 0 if its attraction is not integrable
+         * keeps -infinity; any other term needs a finite theta (however
+         * negative: the parameters are in physical units), at most 0 if its
+         * attraction is not integrable
          * (see EnergyTerm::attraction_allowed).
          * The model is read-only during a simulation: change it between two
          * simulations, never while a sampler walks in another thread.
-         * Known limit: the energy weight of a segment length term is the whole
-         * length, so a positive theta with an unbounded length law (no
-         * max_value) gives a non integrable model. It is not refused here.
          */
         void set_thetas( absl::Span< const double > thetas )
         {
@@ -170,6 +181,28 @@ namespace geode
             {
                 energy_terms[term]->set_theta( thetas[term] );
             }
+        }
+
+        /*!
+         * Forbids a positive theta on a term: its attraction is not
+         * integrable because of the laws of the set samplers, which the model
+         * config does not know (rule 2 of the model integrability: a length
+         * term on an unbounded length law). build_simulation_context calls
+         * it; a model built otherwise must call it itself. Throws, and leaves
+         * the term unchanged, if its theta is already positive.
+         */
+        void forbid_attraction( index_t term )
+        {
+            OpenGeodeStochasticStochasticException::check_exception(
+                term < nb_terms(), nullptr, OpenGeodeException::TYPE::data,
+                "[Model] Unknown term index ", term, " (", nb_terms(),
+                " terms)." );
+            auto& energy_term = *terms_collection_.energy_terms()[term];
+            if( !energy_term.is_hard_core() )
+            {
+                check_attraction( energy_term, energy_term.theta(), false );
+            }
+            energy_term.allow_attraction( false );
         }
 
         /// Changes the parameter of one term, with the rules of set_thetas.
@@ -309,7 +342,16 @@ namespace geode
             double sum = 0.0;
             for( const auto& term : terms_collection_.energy_terms() )
             {
-                sum += term_value( *term );
+                const auto value = term_value( *term );
+                // an infinite energy (a violated hard-core, or an ordinary
+                // term overflowing) forbids the configuration whatever the
+                // other terms: stopping here avoids +inf - inf = NaN when
+                // another term overflows to -inf
+                if( value == std::numeric_limits< double >::infinity() )
+                {
+                    return value;
+                }
+                sum += value;
             }
             return sum;
         }
@@ -345,18 +387,24 @@ namespace geode
                 std::isfinite( theta ), nullptr, OpenGeodeException::TYPE::data,
                 "[Model] Term '", name,
                 "': the parameter theta must be finite, not ", theta, "." );
+            check_attraction(
+                energy_term, theta, energy_term.attraction_allowed() );
+        }
+
+        static void check_attraction(
+            const EnergyTerm< ObjectType >& energy_term,
+            double theta,
+            bool allowed )
+        {
             OpenGeodeStochasticStochasticException::check_exception(
-                theta >= std::log( GLOBAL_EPSILON ), nullptr,
-                OpenGeodeException::TYPE::data, "[Model] Term '", name,
-                "': theta = ", theta, " is lower than log( GLOBAL_EPSILON ) = ",
-                std::log( GLOBAL_EPSILON ),
-                ", which would make it a hard-core at construction." );
-            OpenGeodeStochasticStochasticException::check_exception(
-                theta <= 0. || energy_term.attraction_allowed(), nullptr,
-                OpenGeodeException::TYPE::data, "[Model] Attractive term '",
-                name, "' (theta = ", theta,
-                " > 0) is not integrable: its object sets require a hard-core "
-                "interaction (gamma = 0) at a strictly positive distance." );
+                theta <= 0. || allowed, nullptr, OpenGeodeException::TYPE::data,
+                "[Model] Attractive term '",
+                energy_term.name().value_or( "unnamed" ), "' (theta = ", theta,
+                " > 0, gamma > 1) is not integrable: a pairwise term requires "
+                "a hard-core interaction (gamma = 0) at a strictly positive "
+                "distance on each of its object sets, a length term a bounded "
+                "length law (a finite max_value, not Gaussian) on each of its "
+                "object sets." );
         }
 
     private:

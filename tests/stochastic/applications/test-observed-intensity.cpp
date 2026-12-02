@@ -281,6 +281,41 @@ namespace
         geode::Logger::info( "--> SUCCESS!" );
     }
 
+    // lambda * |D| = 7 + gap with 7 fixed points: within DIMENSIONLESS_EPSILON
+    // of an object, all the objects are observed (rounding of lambda * |D|,
+    // e.g. 0.07 * 100 = 7.000000000000001, or a gap of a fraction of object).
+    void test_all_objects_observed_up_to_tolerance()
+    {
+        geode::Logger::info(
+            "TEST - ALL THE OBJECTS OBSERVED UP TO THE TOLERANCE" );
+        // NOLINTNEXTLINE(*-magic-numbers)
+        for( const auto lambda : { 0.07, ( 7. + 5e-7 ) / 100. } )
+        {
+            geode::PoissonProcessBuilder< geode::Point2D > poisson;
+            poisson.set_domain( square_domain( 10., 2. ) );
+            auto& set_config = poisson.add_set( "set_A", lambda, std::nullopt,
+                geode::IntensityScope::all_objects );
+            // NOLINTNEXTLINE(*-magic-numbers)
+            for( const auto i : geode::Range{ 7 } )
+            {
+                set_config.fixed_objects.emplace_back(
+                    geode::Point2D{ { 0.5 + i, 5. } } );
+            }
+            const auto context = poisson.build_simulation_context();
+            const auto& terms = context.model->terms();
+            const auto& observation =
+                terms.get( terms.get_term_uuid( "set_A_observation" ) );
+            geode::OpenGeodeStochasticStochasticException::test(
+                observation.is_hard_core(),
+                "[ObservedIntensity] all observed up to the tolerance (lambda "
+                "= ",
+                lambda,
+                "): the observation term should be a hard-core, theta = ",
+                observation.theta() );
+        }
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
     // lambda * |D| = 5 < 10 fixed points
     void test_underestimated_density()
     {
@@ -515,6 +550,7 @@ int main()
         test_touching_domain_area();
         test_underestimated_density();
         test_all_objects_observed();
+        test_all_objects_observed_up_to_tolerance();
         test_points_all_objects();
         test_fractures_all_objects();
         test_three_observation_cases();

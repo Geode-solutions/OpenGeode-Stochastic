@@ -22,6 +22,7 @@
  */
 
 #include <geode/stochastic/models/model.hpp>
+#include <geode/stochastic/sampling/mcmc/helpers/simulation_context.hpp>
 
 namespace
 {
@@ -43,7 +44,7 @@ namespace
     {
         try
         {
-            geode::check_model_integrability( config );
+            geode::check_attractions_have_hard_cores( config );
             return true;
         }
         catch( const geode::OpenGeodeException& )
@@ -99,6 +100,20 @@ namespace
             "integrable" );
     }
 
+    void test_attractive_model_with_tiny_repulsion()
+    {
+        // NOLINTBEGIN(*-magic-numbers)
+        geode::ModelConfig config;
+        config.terms.emplace_back(
+            pairwise_term( "attraction", { { "A", "A" } }, 2., 1. ) );
+        // a weak but positive repulsion does not bound the number of objects
+        config.terms.emplace_back(
+            pairwise_term( "spacing", { { "A", "A" } }, 1e-7, 0.1 ) );
+        // NOLINTEND(*-magic-numbers)
+        check( config, false,
+            "attractive model with a tiny repulsion should not be integrable" );
+    }
+
     void test_attractive_model_with_hard_core()
     {
         // NOLINTBEGIN(*-magic-numbers)
@@ -141,6 +156,41 @@ namespace
             "inter-set hard-core should not make the model integrable" );
         // NOLINTEND(*-magic-numbers)
     }
+
+    /// A length term on an unbounded length law cannot be attractive: the
+    /// model config does not know the laws, the simulation context does.
+    void test_length_term_needs_bounded_length_law()
+    {
+        // NOLINTBEGIN(*-magic-numbers)
+        geode::SimulationContextConfig< geode::OwnerSegment2D > config;
+        auto& set = config.add_set( "A" );
+        set.sampler.length.distribution_type =
+            geode::TruncatedLogNormal::distribution_type_static();
+        set.sampler.length.mean = 0.;
+        set.sampler.length.standard_deviation = 0.5;
+        set.sampler.length.min_value = 0.5;
+        config.model.terms.emplace_back(
+            pairwise_term( "spacing", { { "A", "A" } }, 0., 0.1 ) );
+        geode::SingleObjectTermConfig length_term;
+        length_term.term_name = "A_p21";
+        length_term.object_set_names = { "A" };
+        length_term.lambda = 2.;
+        length_term.object_feature =
+            geode::SegmentLengthInsideBoxFeatureConfig{ 1. };
+        config.model.terms.emplace_back( length_term );
+        geode::OpenGeodeStochasticStochasticException::test(
+            geode::detail::attraction_forbidden_by_laws( config )
+                == std::vector< geode::index_t >{ 1 },
+            "[ModelIntegrability] length term on an unbounded length law "
+            "should not allow attraction" );
+
+        set.sampler.length.max_value = 4.;
+        geode::OpenGeodeStochasticStochasticException::test(
+            geode::detail::attraction_forbidden_by_laws( config ).empty(),
+            "[ModelIntegrability] length term on a bounded length law should "
+            "allow attraction" );
+        // NOLINTEND(*-magic-numbers)
+    }
 } // namespace
 
 int main()
@@ -153,8 +203,10 @@ int main()
         test_repulsive_model();
         test_attractive_model_without_hard_core();
         test_attractive_model_with_zero_hard_core();
+        test_attractive_model_with_tiny_repulsion();
         test_attractive_model_with_hard_core();
         test_attractive_inter_set_model();
+        test_length_term_needs_bounded_length_law();
 
         geode::Logger::info( "--> SUCCESS!" );
         return 0;

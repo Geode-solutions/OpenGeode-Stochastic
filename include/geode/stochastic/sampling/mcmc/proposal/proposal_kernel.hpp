@@ -138,7 +138,7 @@ namespace geode
 
             // Ensure total > 0
             OpenGeodeStochasticStochasticException::check_exception(
-                total > GLOBAL_EPSILON, nullptr,
+                total > DIMENSIONLESS_EPSILON, nullptr,
                 OpenGeodeException::TYPE::internal,
                 "[ProposalKernel] - The probability of every moves is zero." );
 

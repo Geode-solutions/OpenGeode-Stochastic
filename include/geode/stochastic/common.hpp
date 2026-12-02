@@ -39,4 +39,10 @@ namespace geode
 
     static constexpr double LOG_PROB_INVALID =
         -std::numeric_limits< double >::infinity();
+
+    /// Tolerance for the quantities without unit: ratios, weights, exponents,
+    /// numbers of objects. GLOBAL_EPSILON is a length tolerance (it depends on
+    /// the units): use it for lengths and distances only. Never use either as
+    /// a threshold on a model parameter, which is in physical units.
+    static constexpr double DIMENSIONLESS_EPSILON{ 1E-6 };
 } // namespace geode

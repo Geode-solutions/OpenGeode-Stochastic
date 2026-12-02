@@ -155,6 +155,14 @@ def test_builder_errors():
     builder, fset = small_builder()
     fset.dynamics = stochastic.ObjectSetDynamicsConfig(birth_ratio=0.0, death_ratio=0.0, change_ratio=0.0)
     raises(og.OpenGeodeDataError, lambda: builder.build_simulation_runner(), "No move at all")
+    # p21 > 1 needs a bounded length law: the energy weight of a fracture is
+    # its whole length
+    builder, fset = small_builder()
+    fset.sampler.length = stochastic.DoubleDistributionDescription(
+        "TruncatedLogNormal", mean=0.0, standard_deviation=0.5, min_value=0.5
+    )
+    builder.add_intensity("fset", 2.0)
+    raises(og.OpenGeodeDataError, lambda: builder.build_simulation_runner(), "p21 > 1 on an unbounded law")
     print("test_builder_errors: OK")
 
 
