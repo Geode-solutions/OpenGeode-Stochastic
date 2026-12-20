@@ -47,7 +47,7 @@ namespace
 {
     constexpr double DOMAIN_SIZE{ 10. };
     constexpr auto TEST_OPERATION = "Test operation";
-    constexpr auto SIMULATION_LOGGER = "Stochastic simulation";
+    constexpr auto SIMULATION_LOGGER = "Running stochastic simulation";
 
     class RecordingClient : public geode::ProgressLoggerClient
     {

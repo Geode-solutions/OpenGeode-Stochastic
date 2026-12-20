@@ -22,6 +22,7 @@
  */
 
 #pragma once
+
 #include <geode/basic/progress_logger.hpp>
 
 #include <geode/stochastic/common.hpp>
@@ -96,7 +97,7 @@ namespace geode
         {
             // One step per phase: burn-in, then realizations
             ProgressLogger progress{ Logger::LEVEL::debug,
-                "Stochastic simulation", 2 };
+                "Running stochastic simulation", 2 };
             if( config.burn_in_steps > 0 )
             {
                 context_.mh_sampler->walk(
