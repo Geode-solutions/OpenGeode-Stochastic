@@ -24,6 +24,8 @@
 #pragma once
 
 #include "../../common.hpp"
+#include "../../docstrings.hpp"
+#include <geode/bindings/python/doc.hpp>
 
 #include <geode/stochastic/spatial/spatial_domain.hpp>
 
@@ -38,34 +40,29 @@ namespace geode
         const auto pyclass_name =
             absl::StrCat( "SpatialDomain", std::to_string( dimension ), "D" );
 
-        pybind11::class_< Domain >( module, pyclass_name.c_str(),
-            "Simulation domain: a core domain (the volume of interest), a "
-            "buffer zone around it and the extended domain (core domain "
-            "extended by the buffer size in every direction)." )
+        pybind11::class_< Domain >(
+            module, pyclass_name.c_str(), DOC( SpatialDomain ) )
             .def( pybind11::init< const BBox &, double >(),
                 pybind11::arg( "domain" ), pybind11::arg( "buffer_size" ),
-                "Create a domain from the bounding box of the core domain "
-                "and the buffer thickness. Raise an OpenGeodeDataError if "
-                "the box has no volume or the buffer size is negative." )
+                DOC( SpatialDomain, SpatialDomain ) )
             .def( "box", &Domain::box,
                 pybind11::return_value_policy::reference_internal,
-                "Return the bounding box of the core domain." )
+                DOC( SpatialDomain, box ) )
             .def( "extended_box", &Domain::extended_box,
                 pybind11::return_value_policy::reference_internal,
-                "Return the bounding box of the extended domain." )
+                DOC( SpatialDomain, extended_box ) )
             .def( "buffer_size", &Domain::buffer_size,
-                "Return the buffer thickness." )
+                DOC( SpatialDomain, buffer_size ) )
             .def( "contains", &Domain::contains, pybind11::arg( "point" ),
-                "Return True if the point is in the core domain." )
+                DOC( SpatialDomain, contains ) )
             .def( "extended_contains", &Domain::extended_contains,
                 pybind11::arg( "point" ),
-                "Return True if the point is in the extended domain." )
-            .def( "n_volume", &Domain::n_volume,
-                "Return the volume (area in 2D) of the core domain." )
+                DOC( SpatialDomain, extended_contains ) )
+            .def(
+                "n_volume", &Domain::n_volume, DOC( SpatialDomain, n_volume ) )
             .def( "extended_n_volume", &Domain::extended_n_volume,
-                "Return the volume (area in 2D) of the extended domain." )
-            .def( "string", &Domain::string,
-                "Return a readable description of the domain." )
+                DOC( SpatialDomain, extended_n_volume ) )
+            .def( "string", &Domain::string, DOC( SpatialDomain, string ) )
             .def( "__repr__", [pyclass_name]( const Domain &self ) {
                 return python_call_repr( pyclass_name,
                     { "domain=" + python_repr( self.box() ),
@@ -80,9 +77,8 @@ namespace geode
         const auto pyclass_name =
             absl::StrCat( "SpatialDomainConfig", dimension, "D" );
 
-        pybind11::class_< DomainConfig > config( module, pyclass_name.c_str(),
-            "Description of a box domain with a buffer, to give to the "
-            "builder of a simulation." );
+        pybind11::class_< DomainConfig > config(
+            module, pyclass_name.c_str(), DOC( SpatialDomainConfig ) );
         config.def(
             pybind11::init( []( std::optional< Point< dimension > > min_point,
                                 std::optional< Point< dimension > > max_point,
@@ -99,14 +95,14 @@ namespace geode
             "Create a configuration (defaults: both corners at the origin, "
             "which is not a valid domain, and buffer_size 0)." );
         def_readwrite_named( config, "min_point", &DomainConfig::min_point,
-            "Corner of the box with the smallest coordinates." );
+            DOC( SpatialDomainConfig, min_point ) );
         def_readwrite_named( config, "max_point", &DomainConfig::max_point,
-            "Corner of the box with the largest coordinates." );
+            DOC( SpatialDomainConfig, max_point ) );
         def_readwrite_named( config, "buffer_size", &DomainConfig::buffer_size,
-            "Thickness of the buffer around the box (>= 0)." );
+            DOC( SpatialDomainConfig, buffer_size ) );
         config
             .def( "string", &DomainConfig::string,
-                "Return a readable description of the configuration." )
+                DOC( SpatialDomainConfig, string ) )
             .def( "__repr__", [pyclass_name]( const DomainConfig &self ) {
                 return python_call_repr( pyclass_name,
                     { "min_point=" + python_repr( self.min_point ),

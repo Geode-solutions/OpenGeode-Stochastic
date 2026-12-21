@@ -39,10 +39,18 @@ namespace geode
 
     using DistributionType = NamedType< std::string, DistributionTag >;
 
+    /*!
+     * Uniform law on the closed interval [min_value, max_value]; sampling
+     * requires finite bounds and min_value <= max_value.
+     */
     template < typename Type >
     struct UniformClosed
     {
         UniformClosed() = default;
+        /*!
+         * Return true if min_value and max_value are finite and min_value <=
+         * max_value (an error is logged otherwise).
+         */
         bool is_valid() const
         {
             // Equal bounds are valid: every sample is this value.
@@ -57,18 +65,33 @@ namespace geode
             return false;
         }
 
+        /*!
+         * Lower bound of the interval.
+         */
         Type min_value{ static_cast< Type >( 0 ) };
+        /*!
+         * Upper bound of the interval.
+         */
         Type max_value{ static_cast< Type >( 1 ) };
 
+        /*!
+         * Return the DistributionType shared by all the laws of this class.
+         */
         [[nodiscard]] static DistributionType distribution_type_static()
         {
             return DistributionType{ "UniformClosed" };
         }
 
+        /*!
+         * Return the DistributionType of the law.
+         */
         [[nodiscard]] DistributionType distribution_type() const
         {
             return distribution_type_static();
         }
+        /*!
+         * Return a readable description of the law.
+         */
         std::string string() const
         {
             return absl::StrCat( distribution_type().get(), "[", min_value, ",",
@@ -76,10 +99,18 @@ namespace geode
         }
     };
 
+    /*!
+     * Uniform law on the half-open interval [min_value, max_value); sampling
+     * requires finite bounds and min_value < max_value.
+     */
     template < typename Type >
     struct UniformClosedOpen
     {
         UniformClosedOpen() = default;
+        /*!
+         * Return true if min_value and max_value are finite and min_value <
+         * max_value (an error is logged otherwise).
+         */
         bool is_valid() const
         {
             if( std::isfinite( min_value ) && std::isfinite( max_value )
@@ -93,19 +124,34 @@ namespace geode
             return false;
         }
 
+        /*!
+         * Lower bound of the interval (included).
+         */
         Type min_value{ static_cast< Type >( 0 ) };
+        /*!
+         * Upper bound of the interval (excluded).
+         */
         Type max_value{ static_cast< Type >( 1 ) };
 
+        /*!
+         * Return the DistributionType shared by all the laws of this class.
+         */
         [[nodiscard]] static DistributionType distribution_type_static()
         {
             return DistributionType{ "UniformClosedOpen" };
         }
 
+        /*!
+         * Return the DistributionType of the law.
+         */
         [[nodiscard]] DistributionType distribution_type() const
         {
             return distribution_type_static();
         }
 
+        /*!
+         * Return a readable description of the law.
+         */
         std::string string() const
         {
             return absl::StrCat( distribution_type().get(), "[", min_value, ",",
@@ -113,9 +159,17 @@ namespace geode
         }
     };
 
+    /*!
+     * Gaussian law; sampling requires a finite mean and a finite
+     * standard_deviation > 0.
+     */
     struct opengeode_stochastic_stochastic_api Gaussian
     {
         Gaussian() = default;
+        /*!
+         * Return true if the mean is finite and the standard deviation is
+         * finite and > 0 (an error is logged otherwise).
+         */
         bool is_valid() const
         {
             if( standard_deviation > 0 && std::isfinite( standard_deviation )
@@ -129,19 +183,34 @@ namespace geode
             return false;
         }
 
+        /*!
+         * Mean.
+         */
         double mean{ 0. };
+        /*!
+         * Standard deviation.
+         */
         double standard_deviation{ 1. };
 
+        /*!
+         * Return the DistributionType shared by all the laws of this class.
+         */
         [[nodiscard]] static DistributionType distribution_type_static()
         {
             return DistributionType{ "Gaussian" };
         }
 
+        /*!
+         * Return the DistributionType of the law.
+         */
         [[nodiscard]] DistributionType distribution_type() const
         {
             return distribution_type_static();
         }
 
+        /*!
+         * Return a readable description of the law.
+         */
         std::string string() const
         {
             return absl::StrCat( distribution_type().get(), "(", mean, ",",
@@ -149,10 +218,23 @@ namespace geode
         }
     };
 
+    /*!
+     * Gaussian law restricted to [min_value, max_value]; a bound that is
+     * std::nullopt is infinite. Sampling requires a finite mean, a finite
+     * standard_deviation > 0, min_value < max_value and a range not entirely
+     * more than 6 standard deviations away from the mean (see is_valid).
+     */
     struct opengeode_stochastic_stochastic_api TruncatedGaussian
     {
         TruncatedGaussian() = default;
 
+        /*!
+         * Return true if the mean is finite, the standard deviation is finite
+         * and > 0, min_value < max_value and the range is not entirely more
+         * than 6 standard deviations away from the mean (an error is logged
+         * otherwise). The 6 sigma rule is a validity policy, stricter than what
+         * the sampling algorithm needs.
+         */
         bool is_valid() const
         {
             if( standard_deviation <= 0 || !std::isfinite( standard_deviation )
@@ -189,22 +271,43 @@ namespace geode
             return true;
         }
 
+        /*!
+         * Mean of the untruncated law.
+         */
         double mean{ 0. };
+        /*!
+         * Standard deviation of the untruncated law.
+         */
         double standard_deviation{ 1. };
 
+        /*!
+         * Lower bound, std::nullopt for -infinity.
+         */
         std::optional< double > min_value;
+        /*!
+         * Upper bound, std::nullopt for +infinity.
+         */
         std::optional< double > max_value;
 
+        /*!
+         * Return the DistributionType shared by all the laws of this class.
+         */
         [[nodiscard]] static DistributionType distribution_type_static()
         {
             return DistributionType{ "TruncatedGaussian" };
         }
 
+        /*!
+         * Return the DistributionType of the law.
+         */
         [[nodiscard]] DistributionType distribution_type() const
         {
             return distribution_type_static();
         }
 
+        /*!
+         * Return a readable description of the law.
+         */
         std::string string() const
         {
             std::string min_str = min_value.has_value()
@@ -219,33 +322,50 @@ namespace geode
         }
     };
 
+    /*!
+     * Von Mises law of an angle in radians, of period 2*pi: mean angle and
+     * concentration kappa. Sampling requires a finite mean and a finite
+     * concentration >= 0, and gives an angle in [0, 2*pi). For an axis (period
+     * pi, such as the azimuth of a fracture trace), samples beyond +-pi/2 from
+     * the mean fall on the same axis as the mean: 22% of them for kappa = 1,
+     * 7.5% for kappa = 2, 0.2% for kappa = 5. The law suits concentrated
+     * families (kappa >= 5, angular spread 1/sqrt(kappa) below ~26 degrees);
+     * for more dispersed ones, the sampled axes are more concentrated than
+     * kappa suggests: use AxialVonMises for them.
+     */
     struct opengeode_stochastic_stochastic_api VonMises
     {
         VonMises() = default;
 
-        // Von Mises law of an angle of period 2pi, sampled in [0, 2pi[.
-        //
-        // Validity for an axis (period pi), such as the azimuth of a fracture
-        // trace where theta and theta + pi are the same fracture: samples
-        // beyond +-pi/2 from the mean fall on the same axis as the mean. They
-        // are 22% of the samples for kappa = 1, 7.5% for kappa = 2, 0.2% for
-        // kappa = 5. The law is suited to concentrated families (kappa >= 5,
-        // angular spread 1/sqrt(kappa) below ~26 degrees); for more dispersed
-        // ones, the sampled axes are more concentrated than kappa suggests:
-        // use AxialVonMises for them.
-        double mean{ 0.0 }; // mean angle in radians
-        double concentration{ 1.0 }; // kappa (concentration parameter)
+        /*!
+         * Mean angle in radians.
+         */
+        double mean{ 0.0 };
+        /*!
+         * Concentration parameter kappa (>= 0).
+         */
+        double concentration{ 1.0 };
 
+        /*!
+         * Return the DistributionType shared by all the laws of this class.
+         */
         [[nodiscard]] static DistributionType distribution_type_static()
         {
             return DistributionType{ "VonMises" };
         }
 
+        /*!
+         * Return the DistributionType of the law.
+         */
         [[nodiscard]] DistributionType distribution_type() const
         {
             return distribution_type_static();
         }
 
+        /*!
+         * Return true if the concentration is finite and >= 0 and the mean is
+         * finite (an error is logged otherwise).
+         */
         [[nodiscard]] bool is_valid() const
         {
             if( concentration >= 0.0 && std::isfinite( concentration )
@@ -258,6 +378,9 @@ namespace geode
             return false;
         }
 
+        /*!
+         * Return a readable description of the law.
+         */
         std::string string() const
         {
             return absl::StrCat( distribution_type().get(), "(mean=", mean,
@@ -265,31 +388,49 @@ namespace geode
         }
     };
 
+    /*!
+     * Von Mises law of an axis in radians, of period pi, such as the azimuth of
+     * a fracture trace (azimuth and azimuth + pi are the same fracture): the
+     * doubled angle follows VonMises(2 * mean, concentration), the usual
+     * convention of structural geology, so kappa is the one estimated on
+     * measured axes from their doubled angles (Mardia and Jupp, 2000). At equal
+     * kappa, the angular spread of the axis is about 1 / (2 * sqrt(kappa)),
+     * half the one of VonMises. Sampling requires a finite mean and a finite
+     * concentration >= 0, and gives an axis in [0, pi).
+     */
     struct opengeode_stochastic_stochastic_api AxialVonMises
     {
         AxialVonMises() = default;
 
-        // Von Mises law of an axis (period pi), such as the azimuth of a
-        // fracture trace where theta and theta + pi are the same fracture,
-        // sampled in [0, pi[. The doubled angle follows VonMises(2 * mean,
-        // concentration), the usual convention of structural geology: kappa
-        // is the one estimated on measured axes from their doubled angles
-        // (Mardia and Jupp, 2000).
-        // At equal kappa, the angular spread of the axis is about
-        // 1 / (2 sqrt(kappa)), half the one of VonMises.
-        double mean{ 0.0 }; // mean axis in radians, any value modulo pi
-        double concentration{ 1.0 }; // kappa of the doubled angle
+        /*!
+         * Mean axis in radians, any value modulo pi.
+         */
+        double mean{ 0.0 };
+        /*!
+         * Concentration parameter kappa (>= 0) of the doubled angle.
+         */
+        double concentration{ 1.0 };
 
+        /*!
+         * Return the DistributionType shared by all the laws of this class.
+         */
         [[nodiscard]] static DistributionType distribution_type_static()
         {
             return DistributionType{ "AxialVonMises" };
         }
 
+        /*!
+         * Return the DistributionType of the law.
+         */
         [[nodiscard]] DistributionType distribution_type() const
         {
             return distribution_type_static();
         }
 
+        /*!
+         * Return true if the concentration is finite and >= 0 and the mean is
+         * finite (an error is logged otherwise).
+         */
         [[nodiscard]] bool is_valid() const
         {
             if( concentration >= 0.0 && std::isfinite( concentration )
@@ -303,6 +444,9 @@ namespace geode
             return false;
         }
 
+        /*!
+         * Return a readable description of the law.
+         */
         std::string string() const
         {
             return absl::StrCat( distribution_type().get(), "(mean=", mean,
@@ -310,27 +454,57 @@ namespace geode
         }
     };
 
+    /*!
+     * Log-normal law restricted to [min_value, max_value]; mean and
+     * standard_deviation are the ones of the underlying normal law. Sampling
+     * requires a finite mean, a finite standard_deviation > 0, a lower bound >=
+     * 0 and min_value < max_value (std::nullopt means 0 for the lower bound and
+     * +infinity for the upper bound).
+     */
     struct TruncatedLogNormal
     {
         TruncatedLogNormal() = default;
 
-        // Parameters of the underlying normal distribution
+        /*!
+         * Mean of the underlying normal law.
+         */
         double mean{ 0.0 };
+        /*!
+         * Standard deviation of the underlying normal law.
+         */
         double standard_deviation{ 1.0 };
 
+        /*!
+         * Lower bound, std::nullopt for 0.
+         */
         std::optional< double > min_value;
+        /*!
+         * Upper bound, std::nullopt for +infinity.
+         */
         std::optional< double > max_value;
 
+        /*!
+         * Return the DistributionType shared by all the laws of this class.
+         */
         [[nodiscard]] static DistributionType distribution_type_static()
         {
             return DistributionType{ "TruncatedLogNormal" };
         }
 
+        /*!
+         * Return the DistributionType of the law.
+         */
         [[nodiscard]] DistributionType distribution_type() const
         {
             return distribution_type_static();
         }
 
+        /*!
+         * Return true if the mean is finite, the standard deviation is finite
+         * and > 0, the lower bound (0 if std::nullopt) is not negative and
+         * below the upper bound (+infinity if std::nullopt); an error is logged
+         * otherwise.
+         */
         bool is_valid() const
         {
             if( standard_deviation <= 0 || !std::isfinite( standard_deviation )
@@ -362,6 +536,9 @@ namespace geode
             return true;
         }
 
+        /*!
+         * Return a readable description of the law.
+         */
         std::string string() const
         {
             std::string min_str = min_value.has_value()
@@ -376,22 +553,41 @@ namespace geode
         }
     };
 
+    /*!
+     * Power law of exponent alpha restricted to [min_value, max_value].
+     * Sampling requires a finite alpha > 0, a positive min_value < max_value
+     * (std::nullopt means a tiny positive lower bound, GLOBAL_EPSILON, and
+     * +infinity for the upper bound) and a finite max_value when alpha <= 1.
+     */
     struct TruncatedPowerLaw
     {
         TruncatedPowerLaw() = default;
 
-        // Power-law exponent
-        double alpha{ 2.0 }; // default value > 0
+        /*!
+         * Exponent of the power law (> 0).
+         */
+        double alpha{ 2.0 };
 
-        // Optional truncation bounds
+        /*!
+         * Lower bound, std::nullopt for a tiny positive value (GLOBAL_EPSILON).
+         */
         std::optional< double > min_value;
+        /*!
+         * Upper bound, std::nullopt for +infinity.
+         */
         std::optional< double > max_value;
 
+        /*!
+         * Return the DistributionType shared by all the laws of this class.
+         */
         [[nodiscard]] static DistributionType distribution_type_static()
         {
             return DistributionType{ "TruncatedPowerLaw" };
         }
 
+        /*!
+         * Return the DistributionType of the law.
+         */
         [[nodiscard]] DistributionType distribution_type() const
         {
             return distribution_type_static();
@@ -403,7 +599,11 @@ namespace geode
             return min_value.value_or( GLOBAL_EPSILON );
         }
 
-        // Check if the parameters are valid
+        /*!
+         * Return true if alpha is finite and > 0, the bounds are positive and
+         * ordered, and max_value is finite when alpha <= 1 (an error is logged
+         * otherwise).
+         */
         bool is_valid() const
         {
             if( alpha <= 0.0 || !std::isfinite( alpha ) )
@@ -445,7 +645,9 @@ namespace geode
             return true;
         }
 
-        // String representation
+        /*!
+         * Return a readable description of the law.
+         */
         std::string string() const
         {
             const std::string min_str =

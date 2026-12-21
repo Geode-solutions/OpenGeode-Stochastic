@@ -24,6 +24,8 @@
 #pragma once
 
 #include "../../../common.hpp"
+#include "../../../docstrings.hpp"
+#include <geode/bindings/python/doc.hpp>
 
 #include <geode/stochastic/sampling/direct/double_sampler.hpp>
 #include <geode/stochastic/sampling/random_engine.hpp>
@@ -35,9 +37,7 @@ namespace geode
         using Description = DoubleSampler::DistributionDescription;
         pybind11::class_< Description > description( module,
             "DoubleDistributionDescription",
-            "Description of a law of a real value: its type and the "
-            "parameters it uses (see DoubleSampler.create_distribution). "
-            "Parameters that are None are not given." );
+            DOC( DoubleSampler, DistributionDescription ) );
         description.def(
             pybind11::init(
                 []( std::optional< DistributionType > distribution_type,
@@ -73,33 +73,26 @@ namespace geode
             "\"default_distribution\" and the default distribution type "
             "is empty (not a valid law)." );
         def_readwrite_named( description, "name", &Description::name,
-            "Name of the distribution, used in messages." );
+            DOC( DoubleSampler, DistributionDescription, name ) );
         def_readwrite_named( description, "distribution_type",
             &Description::distribution_type,
-            "Type of the law: \"UniformClosed\", \"UniformClosedOpen\", "
-            "\"Gaussian\", \"TruncatedGaussian\", \"VonMises\", "
-            "\"AxialVonMises\", \"TruncatedLogNormal\" or "
-            "\"TruncatedPowerLaw\"." );
+            DOC( DoubleSampler, DistributionDescription, distribution_type ) );
         def_readwrite_named( description, "min_value", &Description::min_value,
-            "Lower bound (uniform and truncated laws)." );
+            DOC( DoubleSampler, DistributionDescription, min_value ) );
         def_readwrite_named( description, "max_value", &Description::max_value,
-            "Upper bound (uniform and truncated laws)." );
+            DOC( DoubleSampler, DistributionDescription, max_value ) );
         def_readwrite_named( description, "mean", &Description::mean,
-            "Mean (Gaussian, TruncatedGaussian, VonMises, AxialVonMises, "
-            "TruncatedLogNormal)." );
+            DOC( DoubleSampler, DistributionDescription, mean ) );
         def_readwrite_named( description, "standard_deviation",
             &Description::standard_deviation,
-            "Standard deviation (Gaussian, TruncatedGaussian, "
-            "TruncatedLogNormal)." );
+            DOC( DoubleSampler, DistributionDescription, standard_deviation ) );
         def_readwrite_named( description, "kappa", &Description::kappa,
-            "Concentration parameter of the VonMises and AxialVonMises "
-            "laws." );
+            DOC( DoubleSampler, DistributionDescription, kappa ) );
         def_readwrite_named( description, "alpha", &Description::alpha,
-            "Exponent of the TruncatedPowerLaw law." );
+            DOC( DoubleSampler, DistributionDescription, alpha ) );
         description
             .def( "string", &Description::string,
-                "Return a readable description of the law, one line per "
-                "given parameter." )
+                DOC( DoubleSampler, DistributionDescription, string ) )
             .def( "__repr__", []( const Description &self ) {
                 return python_call_repr( "DoubleDistributionDescription",
                     { python_repr( self.distribution_type ),
@@ -113,38 +106,17 @@ namespace geode
                         "name=" + python_repr( self.name ) } );
             } );
 
-        pybind11::class_< DoubleSampler >( module, "DoubleSampler",
-            "Creation of the laws of a real value from their description, and "
-            "sampling of these laws." )
+        pybind11::class_< DoubleSampler >(
+            module, "DoubleSampler", DOC( DoubleSampler ) )
             .def_static( "create_distribution",
                 &DoubleSampler::create_distribution, pybind11::arg( "desc" ),
-                "Create the law described by desc: a UniformClosed, "
-                "UniformClosedOpen (min_value and max_value required), "
-                "Gaussian (mean and standard_deviation), TruncatedGaussian "
-                "(mean and standard_deviation, bounds optional), VonMises "
-                "or AxialVonMises (mean and kappa), TruncatedLogNormal (mean "
-                "and "
-                "standard_deviation, bounds optional) or TruncatedPowerLaw "
-                "(alpha, bounds optional). Raise an OpenGeodeDataError if the "
-                "type is unknown or a required parameter is missing." )
+                DOC( DoubleSampler, create_distribution ) )
             .def_static( "create_angle_distribution_from_degrees",
                 &DoubleSampler::create_angle_distribution_from_degrees,
                 pybind11::arg( "desc" ),
-                "Same as create_distribution for a law of an angle given in "
-                "degrees, created in radians. Bounds, mean and "
-                "standard_deviation are converted without normalization "
-                "([-90, 90] gives [-pi/2, pi/2]); only the mean of a VonMises "
-                "law is normalized to [0, 2*pi), since this law is the same "
-                "modulo 2*pi and its samples are in [0, 2*pi), and the mean "
-                "of an AxialVonMises law to [0, pi). For a "
-                "TruncatedLogNormal, mean and standard_deviation describe "
-                "ln(x): the mean is shifted by ln(pi/180), the deviation is "
-                "kept. kappa and alpha are unchanged. Samples of the other "
-                "laws are not normalized; UniformClosedOpen on [0, 360] "
-                "covers the circle once." )
+                DOC( DoubleSampler, create_angle_distribution_from_degrees ) )
             .def_static( "sample", &DoubleSampler::sample,
                 pybind11::arg( "engine" ), pybind11::arg( "dist" ),
-                "Sample a value of a law created by create_distribution, "
-                "with the engine." );
+                DOC( DoubleSampler, sample ) );
     }
 } // namespace geode

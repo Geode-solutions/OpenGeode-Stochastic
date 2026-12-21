@@ -317,6 +317,10 @@ namespace geode
             return term.name().value_or( "unnamed" );
         }
 
+        /*!
+         * Return the names of the model terms, in the order of the terms (the
+         * order of their statistics); an unnamed term is named "unnamed".
+         */
         [[nodiscard]] std::vector< std::string > term_names() const
         {
             std::vector< std::string > names;
