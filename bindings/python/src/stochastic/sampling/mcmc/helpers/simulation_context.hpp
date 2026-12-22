@@ -24,6 +24,8 @@
 #pragma once
 
 #include "../../../../common.hpp"
+#include "../../../../docstrings.hpp"
+#include <geode/bindings/python/doc.hpp>
 
 #include <geode/stochastic/sampling/mcmc/helpers/simulation_context.hpp>
 
@@ -38,15 +40,14 @@ namespace geode
         const auto pyclass_name = absl::StrCat( typestr, "SetDefinition" );
 
         pybind11::class_< Definition > pyclass( module, pyclass_name.c_str(),
-            "Definition of an object set of a simulation: its name, the "
-            "sampling of its objects, the relative probabilities of its "
-            "moves and its fixed objects. Returned by the builder of the "
-            "simulation, which it keeps alive." );
-        pyclass.def_readonly( "name", &Definition::name, "Object set name." );
+            DOC( ObjectSetDefinition ) " Returned by the builder of the "
+                                       "simulation, which it keeps alive." );
+        pyclass.def_readonly(
+            "name", &Definition::name, DOC( ObjectSetDefinition, name ) );
         def_readwrite_named( pyclass, "sampler", &Definition::sampler,
-            "Sampling configuration used to generate objects." );
+            DOC( ObjectSetDefinition, sampler ) );
         def_readwrite_named( pyclass, "dynamics", &Definition::dynamics,
-            "Relative probabilities of the birth / death / change moves." );
+            DOC( ObjectSetDefinition, dynamics ) );
         pyclass
             .def(
                 "nb_fixed_objects",

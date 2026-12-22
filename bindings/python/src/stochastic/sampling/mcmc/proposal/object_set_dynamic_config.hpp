@@ -24,6 +24,8 @@
 #pragma once
 
 #include "../../../../common.hpp"
+#include "../../../../docstrings.hpp"
+#include <geode/bindings/python/doc.hpp>
 
 #include <geode/stochastic/sampling/mcmc/proposal/object_set_dynamic_config.hpp>
 
@@ -31,11 +33,8 @@ namespace geode
 {
     void define_object_set_dynamics( pybind11::module& module )
     {
-        pybind11::class_< ObjectSetDynamicsConfig > config( module,
-            "ObjectSetDynamicsConfig",
-            "Relative probabilities of the birth, death and change moves of "
-            "the Metropolis-Hastings simulation of an object set. Only the "
-            "ratios matter, and at least one must be positive." );
+        pybind11::class_< ObjectSetDynamicsConfig > config(
+            module, "ObjectSetDynamicsConfig", DOC( ObjectSetDynamicsConfig ) );
         config.def( pybind11::init( []( std::optional< double > birth_ratio,
                                         std::optional< double > death_ratio,
                                         std::optional< double > change_ratio ) {
@@ -51,13 +50,13 @@ namespace geode
             "Create a configuration (all the ratios default to 1)." );
         def_readwrite_named( config, "birth_ratio",
             &ObjectSetDynamicsConfig::birth_ratio,
-            "Relative probability of birth moves." );
+            DOC( ObjectSetDynamicsConfig, birth_ratio ) );
         def_readwrite_named( config, "death_ratio",
             &ObjectSetDynamicsConfig::death_ratio,
-            "Relative probability of death moves." );
+            DOC( ObjectSetDynamicsConfig, death_ratio ) );
         def_readwrite_named( config, "change_ratio",
             &ObjectSetDynamicsConfig::change_ratio,
-            "Relative probability of change moves." );
+            DOC( ObjectSetDynamicsConfig, change_ratio ) );
         config.def( "__repr__", []( const ObjectSetDynamicsConfig& self ) {
             return python_call_repr( "ObjectSetDynamicsConfig",
                 { "birth_ratio=" + python_repr( self.birth_ratio ),

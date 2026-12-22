@@ -36,74 +36,110 @@ namespace geode
     using FractureSimulationContext = SimulationContext< Fracture >;
     using FractureSimulationRunner = SimulationRunner< Fracture >;
 
+    /*!
+     * Builder of a fracture network simulation: a 2D domain, fracture sets
+     * (segments) and terms of the model (density, intensity, minimal spacing
+     * and X-node interactions). Each term has a statistic, whose expected mean
+     * can be given to validate the simulation (see expected_statistics).
+     */
     class opengeode_stochastic_stochastic_api FractureProcessBuilder
     {
     public:
+        /*!
+         * Set the spatial domain (copied); it is checked when the simulation is
+         * built.
+         */
         void set_domain( const SpatialDomainConfig< 2 >& domain_cfg );
 
-        /// Fracture set with a density term: p20 is the number per unit area
-        /// of the fractures whose length follows the length law of the set
-        /// (sampler.length). Its statistic counts the fractures in the domain
-        /// by their endpoints (half the number of endpoints strictly inside),
-        /// whichever endpoint anchors a fracture.
-        ///
-        /// Observed fractures go to the fixed_objects of the returned
-        /// definition. Set the length law, p20 and scope from what was
-        /// observed in the domain:
-        /// - a sample of the fractures of all lengths: length law and p20 of
-        ///   all the fractures, IntensityScope::all_objects;
-        /// - all the fractures longer than a cutoff L_obs, none shorter:
-        ///   length law cut at L_obs (max_value = L_obs), p20 of the
-        ///   fractures shorter than L_obs, IntensityScope::all_objects;
-        /// - all the fractures longer than L_obs and a sample of the shorter
-        ///   ones: same settings as above.
-        /// With all_objects, the observed fractures within the length law are
-        /// a part of p20, and only the missing ones are simulated; the observed
-        /// fractures outside it (longer than L_obs) are kept on top of p20.
-        /// This is exact without interaction terms on the set, and an
-        /// approximation with them. In all the cases, the observed fractures
-        /// act on the simulated ones through the interaction terms of the
-        /// set.
-        /// With IntensityScope::free_objects, p20 is the density of the
-        /// simulated fractures only, and all the observed ones are added.
-        ///
-        /// expected_count, if given, is the expected mean of the statistic:
-        /// p20 * |D|, plus the statistic of the observed fractures outside the
-        /// length law with all_objects (of all of them with free_objects),
-        /// i.e. half their number of endpoints strictly inside the domain: a
-        /// fracture crossing the whole domain adds nothing.
+        /*!
+         * Add a fracture set with a density term named name + "_p20" (suffixed
+         * by _2, _3... if a term already has this name) and return its
+         * ObjectSetDefinition, in which the sampling (sampler) and the observed
+         * (fixed) fractures (fixed_objects) are set. p20 is the number per unit
+         * area of the fractures whose length follows the length law of the set
+         * (sampler.length). Set the length law, p20 and scope from what was
+         * observed in the domain: (1) a sample of the fractures of all lengths:
+         * length law and p20 of all the fractures, IntensityScope::all_objects;
+         * (2) all the fractures longer than a cutoff L_obs, none shorter:
+         * length law cut at L_obs (max_value = L_obs), p20 of the fractures
+         * shorter than L_obs, IntensityScope::all_objects; (3) all the
+         * fractures longer than L_obs and a sample of the shorter ones: same
+         * settings as (2). With all_objects, the observed fractures within the
+         * length law are a part of p20 and only the missing ones are simulated;
+         * the observed fractures outside it (longer than L_obs) are kept on top
+         * of p20; this is exact without interaction terms on the set, an
+         * approximation with them. The observed fractures act on the simulated
+         * ones through the interaction terms of the set. With free_objects, p20
+         * is the density of the simulated fractures only, and all the observed
+         * ones are added. expected_count, if given, is the expected mean of the
+         * statistic of the term (the number of fractures in the domain, counted
+         * by endpoints: half the number of endpoints strictly inside the
+         * domain, whichever endpoint anchors a fracture): p20 times the domain
+         * area, plus the statistic of the observed fractures outside the length
+         * law with all_objects (of all of them with free_objects); a fracture
+         * crossing the whole domain adds nothing.
+         */
         [[nodiscard]] ObjectSetDefinition< Fracture >& add_fracture_set(
             std::string_view name,
             double p20,
             std::optional< double > expected_count = std::nullopt,
             IntensityScope scope = IntensityScope::free_objects );
 
-        /// Intensity term (fracture length per unit area) on a fracture set.
-        /// p21 > 1, which favors long fractures, needs a bounded length law
-        /// on the set (a finite max_value, not Gaussian): the energy weight of
-        /// a fracture is its whole length, so the model is otherwise not
-        /// integrable. Checked when the simulation is built, and by
-        /// Model::set_thetas afterwards.
+        /*!
+         * Add an intensity term named set_name + "_p21" (suffixed by _2, _3...
+         * if a term already has this name; p21: fracture length per unit area)
+         * on a fracture set. expected_total_length, if given, is the expected
+         * mean of the statistic of the term (the total length of the fractures
+         * inside the domain). The set is looked up when the simulation is
+         * built. p21 > 1, which favors long fractures, needs a bounded length
+         * law on the set (a finite max_value, not Gaussian): the energy weight
+         * of a fracture is its whole length, so the model is not integrable
+         * with an unbounded law. This is checked when the simulation is built,
+         * and by Model::set_thetas afterwards.
+         */
         void add_intensity( std::string_view set_name,
             double p21,
             std::optional< double > expected_total_length = std::nullopt );
 
-        /// Hard-core constraint: fractures of the set cannot be closer than
-        /// the given distance (0 forbids intersections).
+        /*!
+         * Add a hard-core term named set_name + "_spacing" (suffixed by _2,
+         * _3... if a term already has this name): fractures of the set cannot
+         * be closer than minimal_spacing (0 forbids intersections).
+         * expected_count, if given, is the expected mean of the statistic of
+         * the term (the number of interacting pairs in the domain). The set is
+         * looked up when the simulation is built.
+         */
         void add_minimal_spacing( std::string_view set_name,
             double minimal_spacing,
             std::optional< double > expected_count = std::nullopt );
 
-        /// Interaction between intersecting fractures of different sets
-        /// (beta in [0, 1]: 0 forbids X-nodes, 1 has no effect).
+        /*!
+         * Add a term penalizing the intersections (X-nodes) between fractures
+         * of different sets among the given ones: beta in [0, 1], 0 forbids
+         * X-nodes and 1 has no effect. expected_count, if given, is the
+         * expected mean of the statistic of the term (the number of
+         * intersections in the domain).
+         * @exception OpenGeodeException if beta is out of [0, 1] or fewer than
+         * two sets are given (data error)
+         */
         void add_x_node_interaction(
             const std::vector< std::string >& interacting_set_names,
             double beta,
             std::optional< double > expected_count = std::nullopt );
 
+        /*!
+         * Build the simulation context from the current definition (a copy of
+         * it: the builder can still be modified).
+         * @exception OpenGeodeException if the domain, a set or a term is
+         * invalid (data error)
+         */
         [[nodiscard]] FractureSimulationContext
             build_simulation_context() const;
 
+        /*!
+         * Return the expected statistics given with the terms, in the order the
+         * terms were added, to validate the statistics of a simulation.
+         */
         [[nodiscard]] const std::vector< TargetStatisticConfig >&
             expected_statistics() const;
 

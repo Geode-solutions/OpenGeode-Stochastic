@@ -42,14 +42,35 @@ namespace geode
         // NOLINTEND(*-magic-numbers)
     } // namespace detail
 
+    /*!
+     * Parameters of a simulation: after the burn-in steps, each of the
+     * realizations is the state reached after the given number of
+     * Metropolis-Hastings steps from the previous one.
+     */
     struct SimulationConfigurator
     {
+        /*!
+         * Number of realizations to generate.
+         */
         index_t realizations{ detail::DEFAULT_REALIZATIONS };
+        /*!
+         * Number of Metropolis-Hastings steps before each realization.
+         */
         index_t metropolis_hastings_steps{ detail::DEFAULT_SIMULATION_STEPS };
+        /*!
+         * Number of burn-in steps before the first realization.
+         */
         index_t burn_in_steps{ detail::DEFAULT_BURN_IN_STEPS };
 
+        /*!
+         * SimulationPrinterConfigurator of the output files, std::nullopt (the
+         * default) to write nothing.
+         */
         std::optional< SimulationPrinterConfigurator > printer{ std::nullopt };
 
+        /*!
+         * Return a readable description of the configuration.
+         */
         [[nodiscard]] std::string string() const
         {
             auto message = absl::StrCat( "SimulationConfigurator: " );
@@ -68,6 +89,10 @@ namespace geode
         }
     };
 
+    /*!
+     * Metropolis-Hastings simulation of object sets, from the SimulationContext
+     * given to its constructor.
+     */
     template < typename ObjectType >
     class SimulationRunner
     {
@@ -85,6 +110,11 @@ namespace geode
         }
         virtual ~SimulationRunner() = default;
 
+        /*!
+         * Run the given number of Metropolis-Hastings steps from the current
+         * state and return the object sets, which the runner keeps (they change
+         * at the next run).
+         */
         [[nodiscard]] const ObjectSets< ObjectType >& run(
             RandomEngine& engine, const index_t steps )
         {
@@ -92,6 +122,15 @@ namespace geode
             return *context_.object_sets;
         }
 
+        /*!
+         * Run the simulation (burn-in, then the realizations) from the current
+         * state, writing the files of config.printer if any, and return the
+         * StatisticsTracker of the realizations, which refers to the model of
+         * the runner.
+         * @exception OpenGeodeException if config.printer prints the
+         * realizations with a realisations_print_frequency of 0, or an output
+         * file cannot be opened (data error)
+         */
         [[nodiscard]] StatisticsTracker< ObjectType > run(
             RandomEngine& engine, const SimulationConfigurator& config )
         {
@@ -146,6 +185,10 @@ namespace geode
             return stats_monitor;
         }
 
+        /*!
+         * Return the current state of the object sets (the last realization
+         * after a run); it changes at the next run.
+         */
         [[nodiscard]] const ObjectSets< ObjectType >& state_realization() const
         {
             return *context_.object_sets;

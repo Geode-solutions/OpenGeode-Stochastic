@@ -24,6 +24,8 @@
 #pragma once
 
 #include "../../../common.hpp"
+#include "../../../docstrings.hpp"
+#include <geode/bindings/python/doc.hpp>
 
 #include <geode/stochastic/sampling/mcmc/helpers/simulation_printer.hpp>
 #include <geode/stochastic/sampling/mcmc/simulation_runner.hpp>
@@ -37,11 +39,8 @@ namespace geode
     void define_simulation_configurator( pybind11::module& module )
     {
         using SimulationConfigurator = geode::SimulationConfigurator;
-        pybind11::class_< SimulationConfigurator > config( module,
-            "SimulationConfigurator",
-            "Parameters of a simulation: after the burn-in steps, each of "
-            "the realizations is the state reached after the given number of "
-            "Metropolis-Hastings steps from the previous one." );
+        pybind11::class_< SimulationConfigurator > config(
+            module, "SimulationConfigurator", DOC( SimulationConfigurator ) );
         config.def(
             pybind11::init(
                 []( std::optional< index_t > realizations,
@@ -65,21 +64,21 @@ namespace geode
             "printer)." );
         def_readwrite_named( config, "realizations",
             &SimulationConfigurator::realizations,
-            "Number of realizations to generate." );
+            DOC( SimulationConfigurator, realizations ) );
         def_readwrite_named( config, "metropolis_hastings_steps",
             &SimulationConfigurator::metropolis_hastings_steps,
-            "Number of Metropolis-Hastings steps before each realization." );
+            DOC( SimulationConfigurator, metropolis_hastings_steps ) );
         def_readwrite_named( config, "burn_in_steps",
             &SimulationConfigurator::burn_in_steps,
-            "Number of burn-in steps before the first realization." );
+            DOC( SimulationConfigurator, burn_in_steps ) );
         def_readwrite_named( config, "printer",
             &SimulationConfigurator::printer,
-            "SimulationPrinterConfigurator of the output files, None (the "
-            "default) to write nothing. To stop printing, create a "
-            "SimulationConfigurator without printer." );
+            DOC( SimulationConfigurator,
+                printer ) " To stop printing, create a SimulationConfigurator "
+                          "without printer." );
         config
             .def( "string", &SimulationConfigurator::string,
-                "Return a readable description of the configuration." )
+                DOC( SimulationConfigurator, string ) )
             .def( "__repr__", []( const SimulationConfigurator& self ) {
                 return python_call_repr( "SimulationConfigurator",
                     { "realizations=" + python_repr( self.realizations ),
@@ -98,20 +97,19 @@ namespace geode
         const auto pyclass_name = absl::StrCat( typestr, "SimulationRunner" );
 
         pybind11::class_< Runner >( module, pyclass_name.c_str(),
-            "Metropolis-Hastings simulation of object sets, created by a "
-            "builder (see FractureProcessBuilder.build_simulation_runner). "
-            "The calls running the simulation release the GIL: do not use "
-            "the runner and its results, nor the RandomEngine given to the "
-            "call, from another thread meanwhile." )
+            DOC( SimulationRunner ) " Created by the build_simulation_runner "
+                                    "of FractureProcessBuilder. The calls "
+                                    "running the simulation release the GIL: "
+                                    "do not use the runner and its results, "
+                                    "nor the RandomEngine given to the call, "
+                                    "from another thread meanwhile." )
             .def( "run",
                 pybind11::overload_cast< geode::RandomEngine&, geode::index_t >(
                     &Runner::run ),
                 pybind11::arg( "engine" ), pybind11::arg( "steps" ),
                 pybind11::return_value_policy::reference_internal,
                 pybind11::call_guard< pybind11::gil_scoped_release >(),
-                "Run the given number of Metropolis-Hastings steps from the "
-                "current state and return the object sets, which the runner "
-                "keeps (they change at the next run)." )
+                DOC( SimulationRunner, run__engine_steps ) )
 
             .def( "run",
                 pybind11::overload_cast< geode::RandomEngine&,
@@ -120,22 +118,18 @@ namespace geode
                 // the returned tracker refers to the runner model
                 pybind11::keep_alive< 0, 1 >(),
                 pybind11::call_guard< pybind11::gil_scoped_release >(),
-                "Run the simulation (burn-in, then the realizations) from "
-                "the current state, writing the files of config.printer if "
-                "any, and return the StatisticsTracker of the realizations." )
+                DOC( SimulationRunner, run__engine_config ) )
 
             .def( "state_realization", &Runner::state_realization,
                 pybind11::return_value_policy::reference_internal,
-                "Return the current state of the object sets (the last "
-                "realization after a run); it changes at the next run." )
+                DOC( SimulationRunner, state_realization ) )
 
             .def(
                 "term_names",
                 []( const Runner& self ) {
                     return self.model().term_names();
                 },
-                "Return the names of the model terms, i.e. of the tracked "
-                "statistics." )
+                DOC( Model, term_names ) )
 
             .def(
                 "validate_statistics",
