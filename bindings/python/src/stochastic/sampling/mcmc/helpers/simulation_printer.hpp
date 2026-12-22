@@ -24,6 +24,8 @@
 #pragma once
 
 #include "../../../../common.hpp"
+#include "../../../../docstrings.hpp"
+#include <geode/bindings/python/doc.hpp>
 
 #include <geode/stochastic/sampling/mcmc/helpers/simulation_printer.hpp>
 
@@ -34,9 +36,7 @@ namespace geode
         using Config = SimulationPrinterConfigurator;
         pybind11::class_< Config > config( module,
             "SimulationPrinterConfigurator",
-            "Output files of a simulation: the statistics of each "
-            "realization, their summary and the object sets of some "
-            "realizations. The folders are created when needed." );
+            DOC( SimulationPrinterConfigurator ) );
         config.def(
             pybind11::init(
                 []( std::optional< std::string > output_folder,
@@ -81,33 +81,31 @@ namespace geode
             "realization out of 100." );
         def_readwrite_named( config, "print_statistics",
             &Config::print_statistics,
-            "Print the statistics of each realization." );
+            DOC( SimulationPrinterConfigurator, print_statistics ) );
         def_readwrite_named( config, "statistics_filename",
             &Config::statistics_filename,
-            "File of the statistics of the realizations, in output_folder." );
+            DOC( SimulationPrinterConfigurator, statistics_filename ) );
         def_readwrite_named( config, "print_statistics_summary",
             &Config::print_statistics_summary,
-            "Print the mean and variance of the statistics at the end of the "
-            "simulation." );
+            DOC( SimulationPrinterConfigurator, print_statistics_summary ) );
         def_readwrite_named( config, "statistics_summary_filename",
             &Config::statistics_summary_filename,
-            "File of the summary of the statistics, in output_folder." );
+            DOC( SimulationPrinterConfigurator, statistics_summary_filename ) );
         def_readwrite_named( config, "print_realisations",
             &Config::print_realisations,
-            "Print the object sets of some realizations." );
+            DOC( SimulationPrinterConfigurator, print_realisations ) );
         def_readwrite_named( config, "realisations_prefix",
             &Config::realisations_prefix,
-            "Prefix of the files of the printed realizations, followed by "
-            "the index of the realization and .txt." );
+            DOC( SimulationPrinterConfigurator, realisations_prefix ) );
         def_readwrite_named( config, "realisations_print_frequency",
             &Config::realisations_print_frequency,
-            "Print one realization out of this number (the realizations 0, "
-            "f, 2f...); must be positive when print_realisations is True." );
+            DOC(
+                SimulationPrinterConfigurator, realisations_print_frequency ) );
         def_readwrite_named( config, "output_folder", &Config::output_folder,
-            "Folder of the output files." );
+            DOC( SimulationPrinterConfigurator, output_folder ) );
         config
             .def( "string", &Config::string,
-                "Return a readable description of the configuration." )
+                DOC( SimulationPrinterConfigurator, string ) )
             .def( "__repr__", []( const Config& self ) {
                 return python_call_repr( "SimulationPrinterConfigurator",
                     { "output_folder=" + python_repr( self.output_folder ),

@@ -27,9 +27,18 @@
 
 namespace geode
 {
-    /// Meaning of the density given to an object set with fixed (observed)
-    /// objects. For fractures, see FractureProcessBuilder::add_fracture_set
-    /// for the choice according to what was observed.
+    /*!
+     * Meaning of the density of an object set with fixed (observed) objects,
+     * such as a fracture set (p20); see
+     * FractureProcessBuilder::add_fracture_set for the choice according to what
+     * was observed. free_objects: the density is the one of the simulated
+     * objects only, all the fixed ones are added. all_objects: the density is
+     * the one of all the objects of the length law of the set, fixed ones
+     * included; the fixed objects within the length law that touch the domain
+     * are taken as a random sample of them, and only the missing ones are
+     * simulated; the other fixed objects (outside the length law, or not
+     * touching the domain) are added.
+     */
     enum class IntensityScope
     {
         /// The density is the one of the simulated objects only: all the fixed

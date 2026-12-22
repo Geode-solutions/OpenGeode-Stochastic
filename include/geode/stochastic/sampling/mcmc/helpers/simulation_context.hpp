@@ -72,13 +72,27 @@ namespace geode
         std::unique_ptr< geode::MetropolisHastings< ObjectType > > mh_sampler;
     };
 
+    /*!
+     * Definition of an object set of a simulation: its name, the sampling of
+     * its objects, the relative probabilities of its moves and its fixed
+     * objects.
+     */
     template < typename ObjectType >
     struct ObjectSetDefinition
     {
+        /*!
+         * Object set name.
+         */
         std::string name;
         std::vector< ObjectType > fixed_objects;
 
+        /*!
+         * Sampling configuration used to generate objects.
+         */
         ObjectSamplerConfig< ObjectType > sampler;
+        /*!
+         * Relative probabilities of the birth / death / change moves.
+         */
         ObjectSetDynamicsConfig dynamics;
     };
 
@@ -104,7 +118,12 @@ namespace geode
     {
         /// Indices of the terms whose attraction (theta > 0) the laws of the
         /// set samplers make non integrable (rule 2 of the model
-        /// integrability, see model.hpp). None for these object types.
+        /// integrability, see model.hpp). For segments: the length terms
+        /// (SegmentLengthInsideBoxFeature) on an object set whose length law
+        /// is not bounded (see is_bounded_length_law). The energy weight of a
+        /// segment is its whole length: with an unbounded law, theta > 0
+        /// (gamma > 1, which favors long fractures) gives a non integrable
+        /// model. No term for the other object types.
         template < typename ObjectType >
         [[nodiscard]] std::vector< index_t > attraction_forbidden_by_laws(
             const SimulationContextConfig< ObjectType >& config )
@@ -113,11 +132,7 @@ namespace geode
             return {};
         }
 
-        /// Segments: the length terms (SegmentLengthInsideBoxFeature) on an
-        /// object set whose length law is not bounded (see
-        /// is_bounded_length_law). The energy weight of a segment is its
-        /// whole length: with an unbounded law, theta > 0 (gamma > 1, which
-        /// favors long fractures) gives a non integrable model.
+        // Segments: documented on the template above
         [[nodiscard]] opengeode_stochastic_stochastic_api std::vector< index_t >
             attraction_forbidden_by_laws(
                 const SimulationContextConfig< OwnerSegment2D >& config );
