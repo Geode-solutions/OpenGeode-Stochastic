@@ -90,6 +90,15 @@ add_geode_test(
 )
 
 add_geode_test(
+    SOURCE "mcmc/test-simulation-runner.cpp"
+    DEPENDENCIES
+        absl::time
+        OpenGeode::basic
+        OpenGeode::geometry
+        ${PROJECT_NAME}::stochastic
+)
+
+add_geode_test(
     SOURCE "test-random-engine.cpp"
     DEPENDENCIES
         absl::random_distributions

@@ -22,6 +22,9 @@
  */
 
 #pragma once
+
+#include <geode/basic/progress_logger.hpp>
+
 #include <geode/stochastic/common.hpp>
 #include <geode/stochastic/sampling/mcmc/helpers/simulation_printer.hpp>
 
@@ -131,11 +134,15 @@ namespace geode
         [[nodiscard]] StatisticsTracker< ObjectType > run(
             RandomEngine& engine, const SimulationConfigurator& config )
         {
+            // One step per phase: burn-in, then realizations
+            ProgressLogger progress{ Logger::LEVEL::debug,
+                "Running stochastic simulation", 2 };
             if( config.burn_in_steps > 0 )
             {
                 context_.mh_sampler->walk(
                     *context_.object_sets, engine, config.burn_in_steps );
             }
+            progress.increment();
 
             // Initialize monitoring
             StatisticsTracker< ObjectType > stats_monitor( *context_.model );
@@ -147,20 +154,25 @@ namespace geode
                     *context_.model, config.printer.value() );
             }
 
-            for( const auto realization : Range{ config.realizations } )
             {
-                context_.mh_sampler->walk( *context_.object_sets, engine,
-                    config.metropolis_hastings_steps );
-
-                const auto stats = context_.model->observed_statistics(
-                    *context_.object_sets );
-                stats_monitor.add_realization( stats );
-
-                if( printer )
+                ProgressLogger realizations_progress{ Logger::LEVEL::trace,
+                    "Simulating realizations", config.realizations };
+                for( const auto realization : Range{ config.realizations } )
                 {
-                    printer->print_statistics( stats );
-                    printer->print_object_sets(
-                        *context_.object_sets, realization );
+                    context_.mh_sampler->walk( *context_.object_sets, engine,
+                        config.metropolis_hastings_steps );
+
+                    const auto stats = context_.model->observed_statistics(
+                        *context_.object_sets );
+                    stats_monitor.add_realization( stats );
+
+                    if( printer )
+                    {
+                        printer->print_statistics( stats );
+                        printer->print_object_sets(
+                            *context_.object_sets, realization );
+                    }
+                    realizations_progress.increment();
                 }
             }
 
@@ -168,6 +180,7 @@ namespace geode
             {
                 printer->print_statistics_summary( stats_monitor );
             }
+            progress.increment();
 
             return stats_monitor;
         }
