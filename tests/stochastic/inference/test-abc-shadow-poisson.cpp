@@ -328,7 +328,6 @@ namespace
     void test_config_errors()
     {
         geode::Logger::info( "TEST - ABC SHADOW CONFIGURATION ERRORS" );
-        constexpr auto infinity = std::numeric_limits< double >::infinity();
         auto context = poisson_context( 0.5 ); // NOLINT(*-magic-numbers)
         // NOLINTBEGIN(*-magic-numbers)
         check_refused(
@@ -365,7 +364,8 @@ namespace
         check_refused(
             context,
             []( auto& config ) {
-                config.parameters[0].theta_max = -infinity;
+                config.parameters[0].theta_max =
+                    -std::numeric_limits< double >::infinity();
             },
             "theta_max", "theta_max = -inf" );
         check_refused(

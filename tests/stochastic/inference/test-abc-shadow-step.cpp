@@ -237,10 +237,12 @@ namespace
         engine_a.set_seed( 5 );
         geode::RandomEngine engine_b;
         engine_b.set_seed( 5 );
-        geode::shadow_step( absl::MakeSpan( first ), differences, parameters,
-            geode::ShadowProposal::one_coordinate, 10'000, engine_a );
-        geode::shadow_step( absl::MakeSpan( second ), differences, parameters,
-            geode::ShadowProposal::one_coordinate, 10'000, engine_b );
+        geode_unused( geode::shadow_step( absl::MakeSpan( first ), differences,
+            parameters, geode::ShadowProposal::one_coordinate, 10'000,
+            engine_a ) );
+        geode_unused( geode::shadow_step( absl::MakeSpan( second ), differences,
+            parameters, geode::ShadowProposal::one_coordinate, 10'000,
+            engine_b ) );
         // NOLINTEND(*-magic-numbers)
         geode::OpenGeodeStochasticStochasticException::test( first == second,
             "[ABCShadow] Two engines with the same seed should give the same "
@@ -257,9 +259,9 @@ namespace
         try
         {
             // NOLINTNEXTLINE(*-magic-numbers)
-            geode::shadow_step( absl::MakeSpan( thetas ), { 1. },
+            geode_unused( geode::shadow_step( absl::MakeSpan( thetas ), { 1. },
                 { { -1., 1., 0.5 } }, geode::ShadowProposal::one_coordinate, 10,
-                engine );
+                engine ) );
         }
         catch( const geode::OpenGeodeException& )
         {
