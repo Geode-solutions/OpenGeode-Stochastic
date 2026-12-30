@@ -24,6 +24,8 @@
 #pragma once
 
 #include "../../common.hpp"
+#include "../../docstrings.hpp"
+#include <geode/bindings/python/doc.hpp>
 
 #include <geode/stochastic/inference/statistics_tracker.hpp>
 
@@ -39,24 +41,19 @@ namespace geode
         const auto pyclass_name = absl::StrCat( typestr, "StatisticsTracker" );
 
         pybind11::class_< Tracker >( module, pyclass_name.c_str(),
-            "Mean and variance of the statistics of the model terms over the "
-            "realizations of a simulation. It refers to the model of the "
-            "runner that created it (it keeps the runner alive)." )
+            DOC( StatisticsTracker ) " It is the model of the runner that "
+                                     "created it, which it keeps alive." )
             .def( "nb_realizations", &Tracker::nb_realizations,
-                "Return the number of realizations recorded." )
+                DOC( StatisticsTracker, nb_realizations ) )
 
             .def( "means", &Tracker::means, pybind11::return_value_policy::copy,
-                "Return the mean of each statistic, in the order of "
-                "term_names()." )
+                DOC( StatisticsTracker, means ) )
 
             .def( "variances", &Tracker::variances,
-                "Return the unbiased variance of each statistic, in the order "
-                "of term_names(); 0 when fewer than 2 realizations are "
-                "recorded." )
+                DOC( StatisticsTracker, variances ) )
 
             .def( "term_names", &Tracker::term_names,
-                "Return the names of the statistics, in the order of means() "
-                "and variances()." )
+                DOC( StatisticsTracker, term_names ) )
 
             .def(
                 "means_by_term",

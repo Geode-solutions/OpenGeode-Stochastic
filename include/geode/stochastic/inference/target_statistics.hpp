@@ -30,10 +30,24 @@ namespace geode
 {
     constexpr double STATISTIC_TOLERANCE_VALUE{ 0.1 };
 
+    /*!
+     * Expected mean value of a statistic of the model, given by the name of its
+     * term. A simulation is validated when the relative error |mean - value| /
+     * (|value| + GLOBAL_EPSILON) of the tracked mean is below the tolerance.
+     */
     struct TargetStatisticConfig
     {
+        /*!
+         * Name of the term of the model (see Model::term_names).
+         */
         std::string term_name;
+        /*!
+         * Expected mean of the statistic.
+         */
         double value;
+        /*!
+         * Relative tolerance used for validation.
+         */
         double tolerance{ STATISTIC_TOLERANCE_VALUE };
     };
 

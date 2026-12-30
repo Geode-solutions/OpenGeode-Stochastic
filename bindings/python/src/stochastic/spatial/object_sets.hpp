@@ -24,6 +24,8 @@
 #pragma once
 
 #include "../../common.hpp"
+#include "../../docstrings.hpp"
+#include <geode/bindings/python/doc.hpp>
 
 #include <geode/geometry/basic_objects/segment.hpp>
 
@@ -38,17 +40,14 @@ namespace geode
         using ObjectSets = geode::ObjectSets< object_type >;
         const auto pyclass_name = absl::StrCat( typestr, "ObjectSets" );
 
-        pybind11::class_< ObjectSets > pyclass( module, pyclass_name.c_str(),
-            "Named sets of objects of a simulation. The functions taking a "
-            "set name raise an OpenGeodeDataError if there is no such set." );
-        pyclass.def( pybind11::init<>(), "Create an empty collection." )
-            .def(
-                "nb_sets", &ObjectSets::nb_sets, "Return the number of sets." )
+        pybind11::class_< ObjectSets > pyclass(
+            module, pyclass_name.c_str(), DOC( ObjectSets ) );
+        pyclass.def( pybind11::init<>(), DOC( ObjectSets, ObjectSets ) )
+            .def( "nb_sets", &ObjectSets::nb_sets, DOC( ObjectSets, nb_sets ) )
             .def( "nb_objects", &ObjectSets::nb_objects,
-                "Return the number of objects of all the sets, fixed "
-                "objects included." )
+                DOC( ObjectSets, nb_objects ) )
             .def( "set_names", &ObjectSets::set_names,
-                "Return the set names, in the order of their creation." )
+                DOC( ObjectSets, set_names ) )
             .def(
                 "nb_objects_in_set",
                 []( const ObjectSets& self, std::string_view set_name ) {
@@ -56,8 +55,7 @@ namespace geode
                         self.get_set_uuid( set_name ) );
                 },
                 pybind11::arg( "set_name" ),
-                "Return the number of objects of the set, fixed objects "
-                "included." )
+                DOC( ObjectSets, nb_objects_in_set ) )
             .def(
                 "nb_fixed_objects_in_set",
                 []( const ObjectSets& self, std::string_view set_name ) {
@@ -65,7 +63,7 @@ namespace geode
                         .nb_fixed_objects();
                 },
                 pybind11::arg( "set_name" ),
-                "Return the number of fixed (observed) objects of the set." )
+                DOC( ObjectSet, nb_fixed_objects ) )
             .def( "__repr__", [pyclass_name]( const ObjectSets& self ) {
                 return python_call_repr( pyclass_name,
                     { "nb_sets=" + std::to_string( self.nb_sets() ),

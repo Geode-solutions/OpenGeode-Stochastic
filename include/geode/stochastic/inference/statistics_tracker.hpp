@@ -31,6 +31,11 @@
 
 namespace geode
 {
+    /*!
+     * Mean and variance of the statistics of the model terms over the
+     * realizations of a simulation. It refers to the model given to its
+     * constructor.
+     */
     template < typename ObjectType >
     class StatisticsTracker
     {
@@ -42,6 +47,9 @@ namespace geode
             m2_.resize( model.nb_terms(), 0.0 );
         }
 
+        /*!
+         * Return the number of realizations recorded.
+         */
         [[nodiscard]] index_t nb_realizations() const
         {
             return count_;
@@ -71,8 +79,10 @@ namespace geode
             }
         }
 
-        /// Names of the tracked statistics, in the order of means() and
-        /// variances().
+        /*!
+         * Return the names of the statistics, in the order of means() and
+         * variances().
+         */
         [[nodiscard]] std::vector< std::string > term_names() const
         {
             return model_.term_names();
@@ -83,6 +93,9 @@ namespace geode
             return means_[model_.term_index( term_uuid )];
         }
 
+        /*!
+         * Return the mean of each statistic, in the order of term_names().
+         */
         [[nodiscard]] const std::vector< double >& means() const
         {
             return means_;
@@ -93,6 +106,10 @@ namespace geode
             return variance( model_.term_index( term_uuid ) );
         }
 
+        /*!
+         * Return the unbiased variance of each statistic, in the order of
+         * term_names(); 0 when fewer than 2 realizations are recorded.
+         */
         [[nodiscard]] std::vector< double > variances() const
         {
             std::vector< double > variances;

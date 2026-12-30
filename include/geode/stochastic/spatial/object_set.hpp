@@ -50,6 +50,9 @@ namespace geode
         void remove_free_object( index_t index );
 
         [[nodiscard]] index_t nb_objects() const;
+        /*!
+         * Return the number of fixed (observed) objects of the set.
+         */
         [[nodiscard]] index_t nb_fixed_objects() const;
         [[nodiscard]] index_t nb_free_objects() const;
 

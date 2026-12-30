@@ -28,31 +28,60 @@
 
 namespace geode
 {
+    /*!
+     * Configuration of the stochastic sampler of 2D segments: the distributions
+     * of the length and of the azimuth of a segment (its first vertex is
+     * uniform in the extended domain) and the relative weights of the moves
+     * changing a segment, which must not be negative, at least one of them
+     * positive.
+     */
     template <>
     struct ObjectSamplerConfig< OwnerSegment2D >
     {
-        // translation step: move_ratio * segment length
+        /*!
+         * Relative size of the translation move: the new first vertex is drawn
+         * in a disc of radius move_ratio * segment length.
+         */
         // NOLINTNEXTLINE(*-magic-numbers)
         double move_ratio{ 0.1 };
 
-        // relative weights of the change moves
+        /*!
+         * Relative weight of the translation change move.
+         */
         double translation_ratio{ 1. };
-        // new azimuth drawn from its distribution, anchor and length kept
+        /*!
+         * Relative weight of the change move drawing a new azimuth (first
+         * vertex and length kept).
+         */
         double rotation_ratio{ 1. };
-        // new length drawn from its distribution, anchor and azimuth kept
+        /*!
+         * Relative weight of the change move drawing a new length (first vertex
+         * and azimuth kept).
+         */
         double stretch_ratio{ 1. };
 
+        /*!
+         * Distribution of the segment lengths. A max_value (other than for a
+         * Gaussian law) must not exceed the buffer size of the domain,
+         * otherwise building the sampler of the segments (and so the
+         * simulation) throws an OpenGeodeException (data error); an unbounded
+         * law only logs a warning.
+         */
         DoubleSampler::DistributionDescription length{ "length" };
 
-        // Azimuth in radians, measured clockwise from the y axis (north):
-        // direction (sin(azimuth), cos(azimuth)). It is an axis: azimuth and
-        // azimuth + pi give the same family of segments. AxialVonMises is the
-        // law of an axis; VonMises suits only concentrated families (see
-        // VonMises). A segment goes from its anchor, the first vertex, to
-        // anchor + length * direction, and is in the domain if its anchor is.
-        // With an axis law in [0, pi[, the anchor is the west end (the south
-        // end of a north-south segment): orient observed segments the same
-        // way so that their statistics are counted with the same rule.
+        /*!
+         * Distribution of the segment azimuths, in radians: the direction of a
+         * segment is (sin(azimuth), cos(azimuth)), i.e. the azimuth is measured
+         * clockwise from the y axis (north). The values are not converted from
+         * degrees. The azimuth is an axis: azimuth and azimuth + pi give the
+         * same family of segments. AxialVonMises is the law of an axis; a
+         * VonMises law suits only concentrated families (kappa >= 5), see
+         * VonMises. A segment goes from its anchor, the first vertex, to
+         * anchor + length * direction, and is in the domain if its anchor is.
+         * With an axis law in [0, pi), the anchor is the west end (the south
+         * end of a north-south segment): orient observed segments the same way
+         * so that their statistics are counted with the same rule.
+         */
         DoubleSampler::DistributionDescription azimuth{ "azimuth" };
     };
 

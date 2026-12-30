@@ -24,6 +24,8 @@
 #pragma once
 
 #include "../../../../common.hpp"
+#include "../../../../docstrings.hpp"
+#include <geode/bindings/python/doc.hpp>
 
 #include <geode/stochastic/sampling/direct/object_set_sampler/segment_set_sampler.hpp>
 
@@ -73,12 +75,8 @@ namespace geode
     {
         using SamplerConfig = ObjectSamplerConfig< OwnerSegment2D >;
         using Description = DoubleSampler::DistributionDescription;
-        pybind11::class_< SamplerConfig > config( module,
-            "Segment2DSamplerConfig",
-            "Configuration of the stochastic sampler of 2D segments: the "
-            "distributions of the length and of the azimuth of a segment "
-            "(its first vertex is uniform in the extended domain) and the "
-            "relative weights of the moves changing a segment." );
+        pybind11::class_< SamplerConfig > config(
+            module, "Segment2DSamplerConfig", DOC( ObjectSamplerConfig ) );
         config.def(
             pybind11::init( []( std::optional< Description > length,
                                 std::optional< Description > azimuth,
@@ -114,39 +112,20 @@ namespace geode
             "descriptions are copied and keep the names \"length\" and "
             "\"azimuth\"." );
         def_readwrite_named( config, "move_ratio", &SamplerConfig::move_ratio,
-            "Relative size of the translation move: the new first vertex is "
-            "drawn in a disc of radius move_ratio * segment length." );
+            DOC( ObjectSamplerConfig, move_ratio ) );
         def_readwrite_named( config, "translation_ratio",
             &SamplerConfig::translation_ratio,
-            "Relative weight of the translation change move." );
+            DOC( ObjectSamplerConfig, translation_ratio ) );
         def_readwrite_named( config, "rotation_ratio",
             &SamplerConfig::rotation_ratio,
-            "Relative weight of the change move drawing a new azimuth (first "
-            "vertex and length kept)." );
+            DOC( ObjectSamplerConfig, rotation_ratio ) );
         def_readwrite_named( config, "stretch_ratio",
             &SamplerConfig::stretch_ratio,
-            "Relative weight of the change move drawing a new length (first "
-            "vertex and azimuth kept)." );
+            DOC( ObjectSamplerConfig, stretch_ratio ) );
         detail::def_description_property( config, "length",
-            &SamplerConfig::length,
-            "Distribution of the segment lengths. A max_value (other than for "
-            "a Gaussian law) must not exceed the buffer size of the domain, "
-            "otherwise building the simulation raises an OpenGeodeDataError; "
-            "an unbounded law only logs a warning." );
+            &SamplerConfig::length, DOC( ObjectSamplerConfig, length ) );
         detail::def_description_property( config, "azimuth",
-            &SamplerConfig::azimuth,
-            "Distribution of the segment azimuths, in radians: the direction "
-            "of a segment is (sin(azimuth), cos(azimuth)), i.e. the azimuth "
-            "is measured clockwise from the y axis (north). The values are "
-            "not converted from degrees. The azimuth is an axis: azimuth and "
-            "azimuth + pi give the same family of segments. AxialVonMises "
-            "is the law of an axis; a VonMises law suits only concentrated "
-            "families (kappa >= 5), see VonMises. A segment goes from its "
-            "anchor, the first vertex, to anchor + length * direction, and "
-            "is in the domain if its anchor is. With an axis law in [0, pi), "
-            "the anchor is the west end (the south end of a north-south "
-            "segment): orient observed segments the same way so that their "
-            "statistics are counted with the same rule." );
+            &SamplerConfig::azimuth, DOC( ObjectSamplerConfig, azimuth ) );
         config.def( "__repr__", []( const SamplerConfig& self ) {
             return python_call_repr( "Segment2DSamplerConfig",
                 { "length=" + python_repr( self.length ),

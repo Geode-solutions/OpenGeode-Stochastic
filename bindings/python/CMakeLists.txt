@@ -20,6 +20,8 @@
 
 add_subdirectory(src)
 
+add_geode_python_docstrings()
+
 if(OPENGEODE_STOCHASTIC_WITH_TESTS)
     add_subdirectory(tests)
 endif()

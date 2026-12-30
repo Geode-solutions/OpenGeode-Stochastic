@@ -34,21 +34,56 @@
 
 namespace geode
 {
+    /*!
+     * Output files of a simulation: the statistics of each realization, their
+     * summary and the object sets of some realizations. The folders are created
+     * when needed.
+     */
     struct SimulationPrinterConfigurator
     {
+        /*!
+         * Print the statistics of each realization.
+         */
         bool print_statistics{ true };
+        /*!
+         * File of the statistics of the realizations, in output_folder.
+         */
         std::string statistics_filename{ "statistics.txt" };
 
+        /*!
+         * Print the mean and variance of the statistics at the end of the
+         * simulation.
+         */
         bool print_statistics_summary{ true };
+        /*!
+         * File of the summary of the statistics, in output_folder.
+         */
         std::string statistics_summary_filename{ "statistics_summary.txt" };
 
+        /*!
+         * Print the object sets of some realizations.
+         */
         bool print_realisations{ true };
+        /*!
+         * Prefix of the files of the printed realizations, followed by the
+         * index of the realization and .txt.
+         */
         std::string realisations_prefix{ "pattern_" };
+        /*!
+         * Print one realization out of this number (the realizations 0, f,
+         * 2f...); must be positive when print_realisations is true.
+         */
         // NOLINTNEXTLINE(*-magic-numbers)
         index_t realisations_print_frequency{ 100 };
 
+        /*!
+         * Folder of the output files.
+         */
         std::string output_folder{ std::filesystem::current_path().string() };
 
+        /*!
+         * Return a readable description of the configuration.
+         */
         [[nodiscard]] std::string string() const
         {
             auto message = absl::StrCat(

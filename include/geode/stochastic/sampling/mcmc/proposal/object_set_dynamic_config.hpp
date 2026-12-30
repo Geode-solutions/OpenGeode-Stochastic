@@ -27,12 +27,28 @@
 
 namespace geode
 {
+    /*!
+     * Relative probabilities of the birth, death and change moves of the
+     * Metropolis-Hastings simulation of an object set. Only the ratios matter:
+     * birth_ratio and death_ratio must both be positive (building the
+     * simulation throws an OpenGeodeException (data error) otherwise), and
+     * change moves are used only if change_ratio is positive.
+     */
     struct ObjectSetDynamicsConfig
     {
         std::string object_set_name;
 
+        /*!
+         * Relative probability of birth moves.
+         */
         double birth_ratio = 1.0;
+        /*!
+         * Relative probability of death moves.
+         */
         double death_ratio = 1.0;
+        /*!
+         * Relative probability of change moves.
+         */
         double change_ratio = 1.0;
     };
 } // namespace geode

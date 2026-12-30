@@ -24,6 +24,8 @@
 #pragma once
 
 #include "../../common.hpp"
+#include "../../docstrings.hpp"
+#include <geode/bindings/python/doc.hpp>
 
 #include <geode/stochastic/inference/target_statistics.hpp>
 
@@ -31,12 +33,8 @@ namespace geode
 {
     void define_target_statistics( pybind11::module& module )
     {
-        pybind11::class_< TargetStatisticConfig > config( module,
-            "TargetStatisticConfig",
-            "Expected mean value of a statistic of the model, given by the "
-            "name of its term. A simulation is validated when the relative "
-            "error |mean - value| / |value| of the tracked mean is below the "
-            "tolerance." );
+        pybind11::class_< TargetStatisticConfig > config(
+            module, "TargetStatisticConfig", DOC( TargetStatisticConfig ) );
         config.def( pybind11::init( []( std::optional< std::string > term_name,
                                         std::optional< double > value,
                                         std::optional< double > tolerance ) {
@@ -53,12 +51,12 @@ namespace geode
             "tolerance 0.1)." );
         def_readwrite_named( config, "term_name",
             &TargetStatisticConfig::term_name,
-            "Name of the term of the model (see term_names())." );
+            DOC( TargetStatisticConfig, term_name ) );
         def_readwrite_named( config, "value", &TargetStatisticConfig::value,
-            "Expected mean of the statistic." );
+            DOC( TargetStatisticConfig, value ) );
         def_readwrite_named( config, "tolerance",
             &TargetStatisticConfig::tolerance,
-            "Relative tolerance used for validation." );
+            DOC( TargetStatisticConfig, tolerance ) );
         config.def( "__repr__", []( const TargetStatisticConfig& self ) {
             return python_call_repr( "TargetStatisticConfig",
                 { "term_name=" + python_repr( self.term_name ),

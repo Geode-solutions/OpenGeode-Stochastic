@@ -46,12 +46,20 @@ namespace geode
 
 namespace geode
 {
+    /*!
+     * Named sets of objects of a simulation. The functions taking a set (by
+     * uuid or by name) throw an OpenGeodeException (data error) if there is no
+     * such set.
+     */
     template < typename Type >
     class ObjectSets
     {
         OPENGEODE_DISABLE_COPY( ObjectSets );
 
     public:
+        /*!
+         * Create an empty collection.
+         */
         ObjectSets() noexcept = default;
         ~ObjectSets() noexcept = default;
 
@@ -65,10 +73,22 @@ namespace geode
         [[nodiscard]] std::vector< ObjectId > get_objects_in_set(
             const uuid& set_id ) const;
 
+        /*!
+         * Return the number of sets.
+         */
         [[nodiscard]] index_t nb_sets() const;
-        /// Set names, in the order of their creation.
+        /*!
+         * Return the set names, in the order of their creation.
+         */
         [[nodiscard]] std::vector< std::string > set_names() const;
+        /*!
+         * Return the number of objects of the set, fixed objects included.
+         * @exception OpenGeodeException if there is no such set (data error)
+         */
         [[nodiscard]] index_t nb_objects_in_set( const uuid& set_id ) const;
+        /*!
+         * Return the number of objects of all the sets, fixed objects included.
+         */
         [[nodiscard]] index_t nb_objects() const;
 
         uuid add_set( std::string_view name );
