@@ -26,6 +26,7 @@
 #include <geode/geometry/point.hpp>
 
 #include <geode/stochastic/applications/strauss_process.hpp>
+#include <geode/stochastic/inference/statistics_tools.hpp>
 #include <geode/stochastic/inference/statistics_tracker.hpp>
 
 namespace
@@ -164,6 +165,43 @@ namespace
 
         geode::Logger::info( "--> SUCCESS!" );
     }
+
+    // Samples already in memory: means and unbiased covariance, computed by
+    // hand. Deviations from the means ( 3, 2 ): ( -2, 0 ), ( 0, -2 ), ( 2, 2 ).
+    void test_sample_moments()
+    {
+        geode::Logger::info( "TEST - SAMPLE MOMENTS" );
+        // NOLINTBEGIN(*-magic-numbers)
+        const std::vector< std::vector< double > > samples{ { 1., 2. },
+            { 3., 0. }, { 5., 4. } };
+        const auto moments = geode::statistics::sample_moments( samples );
+        geode::OpenGeodeStochasticStochasticException::test(
+            moments.means.size() == 2 && is_close( moments.means[0], 3. )
+                && is_close( moments.means[1], 2. ),
+            "[SampleMoments] Wrong means" );
+        geode::OpenGeodeStochasticStochasticException::test(
+            moments.covariance.size() == 4
+                && is_close( moments.covariance[0], 4. )
+                && is_close( moments.covariance[1], 2. )
+                && is_close( moments.covariance[2], 2. )
+                && is_close( moments.covariance[3], 4. ),
+            "[SampleMoments] Wrong covariance" );
+        // NOLINTEND(*-magic-numbers)
+        bool refused{ false };
+        try
+        {
+            const std::vector< std::vector< double > > one_sample{ { 1., 2. } };
+            const auto single = geode::statistics::sample_moments( one_sample );
+            geode_unused( single );
+        }
+        catch( const geode::OpenGeodeException& )
+        {
+            refused = true;
+        }
+        geode::OpenGeodeStochasticStochasticException::test(
+            refused, "[SampleMoments] A single sample should be refused" );
+        geode::Logger::info( "--> SUCCESS!" );
+    }
 } // namespace
 
 int main()
@@ -174,6 +212,7 @@ int main()
         test_means_and_variances();
         test_large_mean_variance();
         test_wrong_number_of_values();
+        test_sample_moments();
         return 0;
     }
     catch( ... )

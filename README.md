@@ -32,6 +32,8 @@
 
 ## Documentation
 
+* [Statistics and parameter inference (ABC shadow)](docs/statistics.md)
+
 ## Questions
 
 For questions and support please use the official [slack](https://geode-solutions.com/#slack) and go to the channel #module_template. The issue list of this repo is exclusively for bug reports and feature requests.
@@ -48,6 +50,7 @@ https://gitlab.univ-lorraine.fr/labos/iecl/drlib
  * Illian J, Penttinen A, Stoyan H, Stoyan D (2008) Statistical analysis and modelling of spatial point patterns.Wiley, Chichester.https://doi.org/10.1002/9780470725160
  * Mardia KV, Jupp PE (2000) Directional statistics. Wiley, Chichester. https://doi.org/10.1002/9780470316979
  * Mauldon M (1998) Estimating mean fracture trace length and density from observations in convex windows. Rock Mechanics and Rock Engineering 31(4):201–216. https://doi.org/10.1007/s006030050021
+ * Stoica RS, Philippe A, Gregori P, Mateu J (2017) ABC Shadow algorithm: a tool for statistical analysis of spatial patterns. Statistics and Computing 27:1225–1238. https://doi.org/10.1007/s11222-016-9682-x
  * Stoica RS (2025) Random patterns and structures in spatial data. Chapman & Hall, CRC Press, Boca Raton.https://doi.org/10.1201/9781003380382
  * Van Lieshout MNM (2000) Markov point processes and their applications. Imperial College Press, London.https://doi.org/10.1142/p060
 

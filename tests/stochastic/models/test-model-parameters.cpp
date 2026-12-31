@@ -336,6 +336,46 @@ namespace
         geode::Logger::info( "--> SUCCESS!" );
     }
 
+    // Bounds of the parameters, the single source of the rules of set_thetas
+    // and of the prior box of the inference.
+    void test_theta_bounds()
+    {
+        geode::Logger::info( "TEST - THETA BOUNDS" );
+        auto context =
+            geode::build_simulation_context( point_config( point_gammas() ) );
+        auto& model = *context.model;
+        auto bounds = model.theta_bounds();
+        constexpr geode::index_t HARD_CORE_A{ 1 };
+        geode::OpenGeodeStochasticStochasticException::test(
+            bounds.size() == model.nb_terms(),
+            "[ModelParameters] One bound per term" );
+        for( const auto term : geode::Range{ model.nb_terms() } )
+        {
+            geode::OpenGeodeStochasticStochasticException::test(
+                bounds[term].min == -INF,
+                "[ModelParameters] Wrong lower bound of term ", term );
+        }
+        geode::OpenGeodeStochasticStochasticException::test(
+            bounds[DENSITY_A].max == INF && bounds[ATTRACTION_A].max == INF
+                && bounds[DENSITY_B].max == INF,
+            "[ModelParameters] A single object term, or an attraction on sets "
+            "with hard-cores, has no upper bound" );
+        geode::OpenGeodeStochasticStochasticException::test(
+            bounds[REPULSION_AB].max == 0.,
+            "[ModelParameters] A pairwise term on a set without hard-core is "
+            "bounded by 0" );
+        geode::OpenGeodeStochasticStochasticException::test(
+            bounds[HARD_CORE_A].max == -INF,
+            "[ModelParameters] A hard-core is fixed at -inf" );
+        model.forbid_attraction( DENSITY_B );
+        bounds = model.theta_bounds();
+        geode::OpenGeodeStochasticStochasticException::test(
+            bounds[DENSITY_B].max == 0.,
+            "[ModelParameters] A term whose attraction is forbidden is bounded "
+            "by 0" );
+        geode::Logger::info( "--> SUCCESS!" );
+    }
+
     void test_accepted()
     {
         geode::Logger::info( "TEST - VALID PARAMETERS ACCEPTED" );
@@ -663,6 +703,7 @@ int main()
         test_mh_sees_new_parameters();
         test_rejections();
         test_accepted();
+        test_theta_bounds();
         test_tiny_gamma_is_not_hard_core();
         test_stability_with_tiny_gammas();
         test_fixed_objects_violating_hard_core();
